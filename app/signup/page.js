@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { API_URL } from "../lib/api";
 import { readError, setSession } from "../lib/session";
+import { COUNTRY_CODE, MOBILE_HINT, isMobile, localNumber } from "../lib/phone";
 
 export default function Signup() {
   const router = useRouter();
@@ -23,8 +24,9 @@ export default function Signup() {
       setError("Use a password of at least 6 characters.");
       return;
     }
-    if (form.phone && !/^7\d{8}$/.test(form.phone)) {
-      setError("Enter the 9-digit phone number after +250, starting with 7.");
+    const phone = localNumber(form.phone);
+    if (form.phone.trim() && !isMobile(phone)) {
+      setError(MOBILE_HINT);
       return;
     }
     setSubmitting(true);
@@ -37,7 +39,7 @@ export default function Signup() {
         lastName: form.lastName,
         email: form.email,
         password: form.password,
-        phoneNumber: form.phone ? { countryCode: "250", phone: form.phone } : undefined,
+        phoneNumber: phone ? { countryCode: COUNTRY_CODE, phone } : undefined,
       }),
     })
       .then(async (res) => {
@@ -58,7 +60,7 @@ export default function Signup() {
       <section className="space-y-5 max-w-prose">
         <h1 className="text-4xl sm:text-5xl leading-[1.12]">Sell tickets for your event</h1>
         <p className="text-ink-soft">
-          Publish an event in minutes, take MTN MoMo payments, and follow sales live. Every ticket carries a QR code your team scans at the gate.
+          Publish an event in minutes, take mobile money payments, and follow sales live. Every ticket carries a QR code your team scans at the gate.
         </p>
         <ul className="space-y-2 text-sm text-ink-soft list-disc pl-5 marker:text-brand">
           <li>As many events and ticket packages as you need.</li>
@@ -69,7 +71,7 @@ export default function Signup() {
       <form className="card p-6 sm:p-8 space-y-4" onSubmit={submit}>
         <div>
           <label htmlFor="organisation" className="label">Organisation or promoter name</label>
-          <input id="organisation" className="input" value={form.organisation} onChange={set("organisation")} placeholder="Kigali Live Events" />
+          <input id="organisation" className="input" value={form.organisation} onChange={set("organisation")} placeholder="TikEventz Ltd" />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -88,8 +90,8 @@ export default function Signup() {
         <div>
           <label htmlFor="phone" className="label">Phone (optional)</label>
           <div className="relative">
-            <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+250</span>
-            <input id="phone" type="tel" inputMode="numeric" className="input pl-14" value={form.phone} onChange={set("phone")} placeholder="78xxxxxxx" />
+            <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+{COUNTRY_CODE}</span>
+            <input id="phone" type="tel" inputMode="numeric" className="input pl-14" value={form.phone} onChange={set("phone")} placeholder="79xxxxxx" />
           </div>
         </div>
         <div>

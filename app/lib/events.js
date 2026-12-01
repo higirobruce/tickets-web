@@ -3,7 +3,7 @@ export function fromPrice(event) {
   const prices = (event.packages || []).map((p) => p.price).filter((p) => typeof p === "number");
   if (!prices.length) return null;
   const min = Math.min(...prices);
-  const currency = event.packages.find((p) => p.price === min)?.currency || "RWF";
+  const currency = event.packages.find((p) => p.price === min)?.currency || "BIF";
   return `${min.toLocaleString()} ${currency}`;
 }
 

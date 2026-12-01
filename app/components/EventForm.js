@@ -5,11 +5,11 @@ import { XMarkIcon } from "@heroicons/react/24/outline";
 import { API_URL, api } from "@/app/lib/api";
 import PosterUpload from "./PosterUpload";
 import useProviders from "@/app/hooks/useProviders";
-import { EVENT_TIMEZONE, fromDateInput, toDateInput } from "@/app/lib/format";
+import { eventTime, fromDateInput, toDateInput } from "@/app/lib/format";
 
 const STATUSES = ["upcoming", "pending", "ongoing", "postponed", "cancelled", "expired"];
-const CURRENCIES = ["RWF", "USD", "EUR", "BIF"];
-const emptyPackage = () => ({ title: "", price: "", currency: "RWF", capacity: "", soldOut: false });
+const CURRENCIES = ["BIF", "USD", "EUR"];
+const emptyPackage = () => ({ title: "", price: "", currency: "BIF", capacity: "", soldOut: false });
 
 /** Create or edit an event. Pass `event` to edit. */
 export default function EventForm({ event }) {
@@ -106,7 +106,7 @@ export default function EventForm({ event }) {
         <div>
           <label htmlFor="date" className="label">Date and time</label>
           <input id="date" type="datetime-local" className="input" value={form.date} onChange={set("date")} aria-describedby="date-zone" />
-          <p id="date-zone" className="mt-1 text-xs text-ink-soft">{EVENT_TIMEZONE.split("/").pop()} time</p>
+          <p id="date-zone" className="mt-1 text-xs text-ink-soft">Time zone: UTC{eventTime(new Date()).format("Z")}</p>
         </div>
         <div>
           <label htmlFor="status" className="label">Status</label>
@@ -151,7 +151,8 @@ export default function EventForm({ event }) {
             <div className="col-span-6 sm:col-span-2">
               <span aria-hidden="true" className="label sm:hidden">Currency</span>
               <select aria-label="Currency" className="input" value={p.currency} onChange={(e) => setPackage(i, "currency", e.target.value)}>
-                {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {/* A package saved earlier in another currency keeps it until changed. */}
+                {(CURRENCIES.includes(p.currency) ? CURRENCIES : [...CURRENCIES, p.currency]).map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div className="col-span-6 sm:col-span-2">

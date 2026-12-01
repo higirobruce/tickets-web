@@ -7,12 +7,13 @@ import usePayment from "../hooks/usePayment";
 import useProviders from "../hooks/useProviders";
 import Loader from "./Loader";
 import { saleState } from "../lib/events";
+import { localNumber } from "../lib/phone";
 
 const LOGOS = {
   momo: { src: "/images/mtn-2.png", width: 37, height: 24 },
   lumicash: { src: "/images/lumicash.png", width: 24, height: 24 },
 };
-const PLACEHOLDERS = { 250: "78xxxxxxx", 257: "6xxxxxxx" };
+const PLACEHOLDERS = { momo: "78xxxxxxx", lumicash: "6xxxxxxx", mock: "79xxxxxx" };
 const LOOKUP_DELAY_MS = 600;
 const NO_LOOKUP = { checking: false, ok: false, name: null, reason: null, digits: null };
 
@@ -43,12 +44,12 @@ export default function PurchasePanel({ event }) {
   const [providerId, setProviderId] = useState(null);
   const [lookup, setLookup] = useState(NO_LOOKUP);
   const { providers, loading: providersLoading, error: providersError } = useProviders();
-  const currency = selected?.currency || "RWF";
+  const currency = selected?.currency || "BIF";
   const { options, provider } = pickProvider(providers, currency, providerId);
   const payment = usePayment(event, selected, provider);
   const locked = payment.busy || payment.unresolved; // a payment is under way; nothing may start another
-  const digits = phone.replace(/\s+/g, "");
   const phoneRule = provider?.phone;
+  const digits = localNumber(phone, phoneRule?.countryCode);
   const phoneValid = !phoneRule || new RegExp(phoneRule.pattern).test(digits);
   const needsLookup = provider?.id === "lumicash";
   const holderConfirmed = lookup.ok && lookup.digits === digits; // the holder shown is for the number typed now
@@ -96,7 +97,7 @@ export default function PurchasePanel({ event }) {
 
   function choose(pkg) {
     if (!payment.reset()) return;
-    const next = pickProvider(providers, pkg.currency || "RWF", providerId).provider;
+    const next = pickProvider(providers, pkg.currency || "BIF", providerId).provider;
     if (next?.id !== provider?.id) setPhone("");
     setSelected(pkg);
     setQuantity(1);
@@ -168,7 +169,7 @@ export default function PurchasePanel({ event }) {
                   {pkg.soldOut && <span className="chip-muted">Sold out</span>}
                   {!pkg.soldOut && fewLeft && <span className="chip-warn">{pkg.remaining} left</span>}
                   <span className="font-display font-semibold tabular-nums whitespace-nowrap">
-                    {pkg.price?.toLocaleString()} {pkg.currency || "RWF"}
+                    {pkg.price?.toLocaleString()} {pkg.currency || "BIF"}
                   </span>
                 </span>
               </button>
@@ -222,7 +223,7 @@ export default function PurchasePanel({ event }) {
                   type="tel"
                   inputMode="numeric"
                   className={`input ${phoneRule ? "pl-14" : ""}`}
-                  placeholder={PLACEHOLDERS[phoneRule?.countryCode] || ""}
+                  placeholder={PLACEHOLDERS[provider?.id] || ""}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   disabled={locked}

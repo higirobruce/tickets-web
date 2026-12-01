@@ -24,11 +24,11 @@ async function seed(request) {
       title: `Smoke Concert ${suffix}`,
       artist: "The Smoke Band",
       date: "2030-03-15T19:00:00.000Z",
-      location: "Kigali Arena",
+      location: "City Arena",
       imageUrl: "https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=800",
       packages: [
-        { title: "Regular", price: 5000, currency: "RWF" },
-        { title: "VIP", price: 20000, currency: "RWF" },
+        { title: "Regular", price: 5000, currency: "BIF" },
+        { title: "VIP", price: 20000, currency: "BIF" },
       ],
     },
   });
@@ -49,7 +49,7 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
   await expect(page.getByText("Choose a ticket to continue.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
   await page.getByRole("radio", { name: /VIP/ }).click();
-  await page.getByLabel("Enter a telephone number for payment").fill("788123456");
+  await page.getByLabel("Enter a telephone number for payment").fill("79 123 456");
   await page.getByRole("button", { name: /^Pay / }).click();
 
   // Mock payments confirm within seconds
@@ -84,7 +84,7 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
 test("organiser can sign up and create an event through the UI", async ({ page }) => {
   await page.goto("/signup");
   await page.getByLabel("Organisation or promoter name").fill("UI Org");
-  await page.getByLabel("First name").fill("Uwase");
+  await page.getByLabel("First name").fill("Aline");
   await page.getByLabel("Email (your username)").fill(`ui-${suffix}@example.com`);
   await page.getByLabel("Password").fill("ui-pass-123");
   await page.getByRole("button", { name: "Create account" }).click();
@@ -94,7 +94,7 @@ test("organiser can sign up and create an event through the UI", async ({ page }
   await page.goto("/organiser/events/new");
   await page.getByLabel("Event title").fill(`UI Event ${suffix}`);
   await page.getByLabel("Artist or headline act").fill("Someone");
-  await page.getByLabel("Venue").fill("Huye");
+  await page.getByLabel("Venue").fill("Gitega");
   await page.getByLabel("Date and time").fill("2030-05-01T18:00");
   await page.getByLabel("Upload poster").setInputFiles({ name: "poster.png", mimeType: "image/png", buffer: Buffer.from(TINY_PNG, "base64") });
   const preview = page.getByRole("img", { name: "Poster preview" });
@@ -112,14 +112,14 @@ test("organiser can sign up and create an event through the UI", async ({ page }
   await expect.poll(() => poster.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   // One ticket on sale: it is already selected, with the payment form showing.
   await expect(page.getByRole("radio", { name: /Regular/ })).toBeChecked();
-  await expect(page.getByRole("button", { name: "Pay 3,000 RWF" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay 3,000 BIF" })).toBeVisible();
 });
 
 test("gate staff created by an organiser can admit a ticket from the scan page", async ({ page, request }) => {
   const { token, event } = await seed(request);
   // one ticket via mock payment
   const pay = await request.post(`${API}/payments/start`, {
-    data: { provider: "mock", eventId: event._id, packageId: event.packages[0]._id, quantity: 1, phone: "788000111" },
+    data: { provider: "mock", eventId: event._id, packageId: event.packages[0]._id, quantity: 1, phone: "79000111" },
   });
   expect(pay.ok()).toBeTruthy();
   const { tickets } = await pay.json();

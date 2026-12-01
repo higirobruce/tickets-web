@@ -9,7 +9,7 @@ dayjs.extend(timezone);
  * Events are read and entered in one time zone, so a time shows the same whether the web server,
  * a buyer's phone or an organiser abroad renders it. The backend uses the same default.
  */
-export const EVENT_TIMEZONE = process.env.NEXT_PUBLIC_EVENT_TIMEZONE || "Africa/Kigali";
+export const EVENT_TIMEZONE = process.env.NEXT_PUBLIC_EVENT_TIMEZONE || "Africa/Bujumbura";
 
 export const eventTime = (value) => dayjs(value).tz(EVENT_TIMEZONE);
 

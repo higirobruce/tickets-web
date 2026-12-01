@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { API_URL, api } from "@/app/lib/api";
 import { authHeaders, readError } from "@/app/lib/session";
+import { COUNTRY_CODE, MOBILE_HINT, isMobile, localNumber } from "@/app/lib/phone";
 
 /** Organiser actions on the dashboard: complimentary tickets, SMS to holders, attendee export. */
 export default function OrganiserTools({ event, onChanged }) {
@@ -14,12 +15,14 @@ export default function OrganiserTools({ event, onChanged }) {
 
   async function issueComplimentary(e) {
     e.preventDefault();
+    const phone = localNumber(comp.phone);
+    if (comp.phone.trim() && !isMobile(phone)) return setCompState({ busy: false, error: MOBILE_HINT, done: null });
     setCompState({ busy: true, error: null, done: null });
     try {
       const tickets = await api.post(`/events/${event._id}/complimentary`, {
         packageId: comp.packageId,
         quantity: Number(comp.quantity),
-        phone: comp.phone ? `250${comp.phone}` : undefined,
+        phone: phone ? `${COUNTRY_CODE}${phone}` : undefined,
         note: comp.note || undefined,
       });
       setCompState({ busy: false, error: null, done: `Issued ${tickets.length} ticket${tickets.length === 1 ? "" : "s"}: ${tickets.map((t) => t.number).join(", ")}` });
@@ -75,8 +78,8 @@ export default function OrganiserTools({ event, onChanged }) {
               <input aria-label="Quantity" type="number" min="1" max="50" className="input" value={comp.quantity} onChange={(e) => setComp({ ...comp, quantity: e.target.value })} />
             </div>
             <div className="relative">
-              <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+250</span>
-              <input aria-label="Phone to send the tickets to" type="tel" inputMode="numeric" className="input pl-14" placeholder="78xxxxxxx (optional)" value={comp.phone} onChange={(e) => setComp({ ...comp, phone: e.target.value })} />
+              <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+{COUNTRY_CODE}</span>
+              <input aria-label="Phone to send the tickets to" type="tel" inputMode="numeric" className="input pl-14" placeholder="79xxxxxx (optional)" value={comp.phone} onChange={(e) => setComp({ ...comp, phone: e.target.value })} />
             </div>
             <input aria-label="Note" className="input" placeholder="Note, e.g. Press" value={comp.note} onChange={(e) => setComp({ ...comp, note: e.target.value })} />
             {compState.error && <div className="notice-bad">{compState.error}</div>}

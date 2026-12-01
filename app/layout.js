@@ -8,7 +8,7 @@ import Footer from "./components/Footer";
 
 export const metadata = {
   title: { default: "TikEventz", template: "%s | TikEventz" },
-  description: "Tickets for concerts and events in Rwanda. Pay with MTN MoMo, get your ticket by SMS, show the QR code at the gate.",
+  description: "Tickets for concerts and events. Pay by mobile money, get your ticket by SMS, show the QR code at the gate.",
   openGraph: { siteName: "TikEventz", type: "website" },
 };
 
