@@ -1,10 +1,7 @@
+import "./fonts/fonts.css";
 import "./globals.css";
-import { Archivo, Instrument_Sans } from "next/font/google";
 import Link from "next/link";
 import Nav from "./components/Nav";
-
-const archivo = Archivo({ subsets: ["latin"], weight: ["500", "700", "900"], variable: "--font-archivo", display: "swap" });
-const instrument = Instrument_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-instrument", display: "swap" });
 
 export const metadata = {
   title: { default: "EvenTixr", template: "%s | EvenTixr" },
@@ -16,7 +13,7 @@ export const viewport = { themeColor: "#1e1b3a" };
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${archivo.variable} ${instrument.variable}`}>
+    <html lang="en">
       <body className="min-h-screen flex flex-col">
         <Nav />
         <div className="flex-1">{children}</div>
