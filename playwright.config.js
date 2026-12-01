@@ -10,6 +10,8 @@ const { defineConfig } = require("@playwright/test");
  */
 const API_PORT = 8089;
 const WEB_PORT = 3009;
+// The tests read this too: they make their first admin directly in the database.
+process.env.E2E_DB ||= "mongodb://localhost:27017/tickets_e2e";
 
 module.exports = defineConfig({
   testDir: "./e2e",
@@ -29,7 +31,7 @@ module.exports = defineConfig({
       timeout: 180_000,
       env: {
         PORT: String(API_PORT),
-        TICKETS_DB: "mongodb://localhost:27017/tickets_e2e",
+        TICKETS_DB: process.env.E2E_DB,
         PAYMENTS_MODE: "mock",
         JWT_SECRET: "e2e-secret",
         TICKETS_BCKEND_URL: `http://localhost:${API_PORT}`,

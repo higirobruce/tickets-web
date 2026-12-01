@@ -39,8 +39,22 @@ export function setSession(session) {
   announce();
 }
 
-export function clearSession() {
+const REASON = "signed-out-reason";
+
+/** Why the server signed this browser out, if it said; read once by the login form. */
+export function takeSignOutReason() {
   try {
+    const reason = sessionStorage.getItem(REASON);
+    sessionStorage.removeItem(REASON);
+    return reason;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSession(reason) {
+  try {
+    if (reason) sessionStorage.setItem(REASON, reason);
     localStorage.removeItem(KEY);
     localStorage.removeItem("user");
   } catch {}

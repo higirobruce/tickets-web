@@ -114,7 +114,7 @@ export default function EventDashboard() {
           <Link href={`/organiser/events/${id}/edit`} className="btn-secondary btn-sm">
             Edit
           </Link>
-          {event.published !== false && (
+          {event.published !== false && !event.offSale && (
             <Link href={eventPath(event)} className="btn-ghost btn-sm">
               Public page
             </Link>
@@ -124,6 +124,10 @@ export default function EventDashboard() {
           </button>
         </div>
       </div>
+
+      {event.offSale && (
+        <div className="notice-warn">The organiser of this event is not active, so it is off sale and off the public site. Tickets already sold stay valid.</div>
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Tile label="Tickets issued" value={totals.tickets.toLocaleString()} hint={`${totals.paid.toLocaleString()} paid online`} />

@@ -1,10 +1,39 @@
 // @ts-check
+const path = require("path");
 const { test, expect } = require("@playwright/test");
+// The backend's own driver: the test database is the backend's.
+const mongoose = require(path.join(__dirname, "../../tickets-backend/node_modules/mongoose"));
 
 const API = "http://localhost:8089";
 const suffix = Date.now();
 const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 let seeds = 0;
+
+const admin = { email: `admin-${suffix}@example.com`, password: "admin-pass-1" };
+
+const login = async (request, who) => {
+  const res = await request.post(`${API}/users/login`, { data: { username: who.email, password: who.password } });
+  expect(res.ok()).toBeTruthy();
+  return (await res.json()).token;
+};
+
+/** There is no way to make an admin from outside, so the test's admin is promoted in the database. */
+test.beforeAll(async ({ request }) => {
+  const made = await request.post(`${API}/users/register`, { data: { firstName: "Test", ...admin, organisation: "Platform" } });
+  expect(made.ok()).toBeTruthy();
+  const db = await mongoose.createConnection(process.env.E2E_DB).asPromise();
+  await db.collection("users").updateOne({ email: admin.email }, { $set: { role: "admin", status: "active" } });
+  await db.close();
+});
+
+/** What the admin does on the platform page, straight through the API. */
+async function setStatus(request, email, status) {
+  const headers = { Authorization: `Bearer ${await login(request, admin)}` };
+  const { organisers } = await (await request.get(`${API}/admin/overview`, { headers })).json();
+  const account = organisers.find((o) => o.email === email);
+  const res = await request.put(`${API}/admin/users/${account._id}/status`, { headers, data: { status } });
+  expect(res.ok()).toBeTruthy();
+}
 
 /** Register a fresh organiser and one event straight through the API so each UI test starts from a known state. */
 async function seed(request) {
@@ -17,7 +46,8 @@ async function seed(request) {
   };
   const reg = await request.post(`${API}/users/register`, { data: organiser });
   expect(reg.ok()).toBeTruthy();
-  const { token } = await reg.json();
+  await setStatus(request, organiser.email, "active");
+  const token = await login(request, organiser);
   const ev = await request.post(`${API}/events`, {
     headers: { Authorization: `Bearer ${token}` },
     data: {
@@ -89,14 +119,41 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
   await expect(page.getByText("20,000").first()).toBeVisible();
 });
 
-test("organiser can sign up and create an event through the UI", async ({ page }) => {
+test("a new organiser waits for activation, creates an event, and loses access when deactivated", async ({ page, request, browser }) => {
   await page.goto("/signup");
   await page.getByLabel("Organisation or promoter name").fill("UI Org");
   await page.getByLabel("First name").fill("Aline");
   await page.getByLabel("Email (your username)").fill(`ui-${suffix}@example.com`);
   await page.getByLabel("Password").fill("ui-pass-123");
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/organiser$/);
+  await expect(page.getByRole("heading", { name: "Account created" })).toBeVisible();
+  await expect(page.getByText("awaiting approval")).toBeVisible();
+
+  // Not yet activated: the right password is not enough
+  const signIn = async (on) => {
+    await on.getByLabel("Your username").fill(`ui-${suffix}@example.com`);
+    await on.getByLabel("Password").fill("ui-pass-123");
+    await on.getByRole("button", { name: "Sign in" }).click();
+  };
+  await page.goto("/organiser");
+  await signIn(page);
+  await expect(page.getByRole("alert").filter({ hasText: "awaiting approval" })).toBeVisible();
+
+  // The admin activates the account on the platform page
+  const desk = await (await browser.newContext()).newPage();
+  await desk.goto("/admin");
+  await desk.getByLabel("Your username").fill(admin.email);
+  await desk.getByLabel("Password").fill(admin.password);
+  await desk.getByRole("button", { name: "Sign in" }).click();
+  await expect(desk.getByRole("button", { name: /^Account:/ })).toBeVisible();
+  await desk.goto("/admin/platform");
+  desk.on("dialog", (dialog) => dialog.accept());
+  const row = desk.getByRole("row").filter({ hasText: `ui-${suffix}@example.com` });
+  await expect(row.getByText("Pending", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: /^Activate / }).click();
+  await expect(row.getByText("Active", { exact: true })).toBeVisible();
+
+  await signIn(page);
   await expect(page.getByText("No events yet")).toBeVisible();
 
   await page.goto("/organiser/events/new");
@@ -120,6 +177,24 @@ test("organiser can sign up and create an event through the UI", async ({ page }
   await expect.poll(() => poster.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   // One ticket on sale: it is already selected, with the payment form showing.
   await expect(page.getByRole("radio", { name: /Regular/ })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Pay 3,000 BIF" })).toBeVisible();
+
+  // Deactivated midway: the event leaves the public site and the next click signs the organiser out
+  const eventUrl = page.url();
+  await setStatus(request, `ui-${suffix}@example.com`, "deactivated");
+  await page.goto(eventUrl);
+  await expect(page.getByRole("heading", { name: `UI Event ${suffix}` })).toHaveCount(0);
+  await page.goto("/organiser");
+  await expect(page.getByRole("alert").filter({ hasText: "deactivated" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
+
+  // Reactivated: everything is back
+  await desk.reload();
+  await row.getByRole("button", { name: /^Activate / }).click();
+  await expect(row.getByText("Active", { exact: true })).toBeVisible();
+  await signIn(page);
+  await expect(page.getByText(`UI Event ${suffix}`).first()).toBeVisible();
+  await page.goto(eventUrl);
   await expect(page.getByRole("button", { name: "Pay 3,000 BIF" })).toBeVisible();
 });
 

@@ -20,7 +20,20 @@ function Tile({ label, value }) {
 const revenueText = (revenue) =>
   revenue?.length ? revenue.map((r) => `${(r.amount ?? 0).toLocaleString()} ${r.currency}`).join(" · ") : "—";
 
-const ROLES = ["admin", "organiser", "staff"];
+const STATUS = {
+  pending: { label: "Pending", chip: "chip-warn" },
+  active: { label: "Active", chip: "chip-ok" },
+  deactivated: { label: "Deactivated", chip: "chip-bad" },
+};
+const statusOf = (account) => (STATUS[account?.status] ? account.status : "active");
+
+/** What deactivating this organiser will do, said before it is done. */
+function deactivationWarning(account, name) {
+  const events = account.upcoming
+    ? ` Their ${account.upcoming === 1 ? "upcoming event goes" : `${account.upcoming} upcoming events go`} off sale and off the public site. Tickets already sold stay valid, but only platform admins and platform gate staff can scan them.`
+    : "";
+  return `Deactivate ${name}? They and their gate staff will be signed out and cannot log in.${events}`;
+}
 
 /** Platform-wide view for admins: every organiser, their sales, and recent events. */
 export default function Platform() {
@@ -41,10 +54,12 @@ export default function Platform() {
     load();
   }, []);
 
-  async function setRole(account, role) {
-    if (!window.confirm(`Change ${account.email} from ${account.role} to ${role}?`)) return;
+  async function setStatus(account, status) {
+    const name = account.organisation || account.email;
+    const question = status === "active" ? `Activate ${name}? They will be able to log in.` : deactivationWarning(account, name);
+    if (!window.confirm(question)) return;
     try {
-      await api.put(`/admin/users/${account._id}`, { role });
+      await api.put(`/admin/users/${account._id}/status`, { status });
       load();
     } catch (err) {
       setError(`${err.message || err}`);
@@ -70,6 +85,7 @@ export default function Platform() {
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Tile label="Organisers" value={totals.organisers} />
+        <Tile label="Waiting for approval" value={totals.pending ?? 0} />
         <Tile label="Events" value={totals.events} />
         <Tile label="On sale now" value={onSale ?? "—"} />
         <Tile label="Tickets" value={totals.tickets.toLocaleString()} />
@@ -89,22 +105,30 @@ export default function Platform() {
         <div className="card overflow-x-auto">
           <table className="data-table">
             <thead>
-              <tr><th>Organisation</th><th>Contact</th><th className="num">Events</th><th className="num">Tickets</th><th className="num">Revenue</th><th>Joined</th><th>Role</th></tr>
+              <tr><th>Organisation</th><th>Status</th><th>Contact</th><th className="num">Events</th><th className="num">Tickets</th><th className="num">Revenue</th><th>Joined</th></tr>
             </thead>
             <tbody>
               {organisers.map((o) => (
                 <tr key={o._id}>
                   <td className="font-medium">{o.organisation || "—"}</td>
+                  <td>
+                    <div className="flex flex-col items-start gap-2">
+                      <span className={STATUS[statusOf(o)].chip}>{STATUS[statusOf(o)].label}</span>
+                      <div className="flex gap-2">
+                        {statusOf(o) !== "active" && (
+                          <button type="button" className="btn-primary btn-sm" aria-label={`Activate ${o.email}`} onClick={() => setStatus(o, "active")}>Activate</button>
+                        )}
+                        {statusOf(o) !== "deactivated" && (
+                          <button type="button" className="btn-ghost btn-sm" aria-label={`Deactivate ${o.email}`} onClick={() => setStatus(o, "deactivated")}>Deactivate</button>
+                        )}
+                      </div>
+                    </div>
+                  </td>
                   <td className="text-ink-soft">{o.firstName} {o.lastName}<br />{o.email}</td>
                   <td className="num">{o.events}</td>
                   <td className="num">{o.tickets}</td>
                   <td className="num">{revenueText(o.revenue)}</td>
                   <td className="nowrap text-ink-soft">{eventTime(o.createdAt).format("D MMM YYYY")}</td>
-                  <td>
-                    <select aria-label={`Role for ${o.email}`} className="input !w-32 py-1.5" value={o.role} onChange={(e) => setRole(o, e.target.value)}>
-                      {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-                    </select>
-                  </td>
                 </tr>
               ))}
               {organisers.length === 0 && <tr><td colSpan="7" className="!py-6 text-ink-soft">No organisers have signed up yet.</td></tr>}
@@ -124,7 +148,11 @@ export default function Platform() {
               </div>
               <div className="flex items-center gap-2">
                 {e.published === false && <span className="chip-warn">Draft</span>}
-                {e.published !== false && <Link href={eventPath(e)} className="btn-ghost btn-sm">Public page</Link>}
+                {statusOf(e.owner) !== "active" ? (
+                  <span className="chip-warn">Off sale: organiser not active</span>
+                ) : (
+                  e.published !== false && <Link href={eventPath(e)} className="btn-ghost btn-sm">Public page</Link>
+                )}
               </div>
             </div>
           ))}

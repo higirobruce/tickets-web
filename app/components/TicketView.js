@@ -91,7 +91,9 @@ export default function TicketView({ id }) {
     getTicket(id)
       .then(async (t) => {
         setTicket(t);
-        if (t?.event) setEvent(await api.get(`/events/${t.event}`, { auth: false }).catch(() => null));
+        // The ticket brings its event's name, date and place; an older API needs a second look.
+        if (t?.about) setEvent(t.about);
+        else if (t?.event) setEvent(await api.get(`/events/${t.event}`, { auth: false }).catch(() => null));
       })
       .catch((err) => setError(isOldLink(id) ? "This link no longer opens the ticket" : `${err.message || err}`))
       .finally(() => setLoading(false));
@@ -168,7 +170,7 @@ export default function TicketView({ id }) {
               </div>
             )}
 
-            {event && (
+            {(event?.slug || event?._id) && (
               <div className="text-center">
                 <Link href={eventPath(event)} className="text-sm link">Event page</Link>
               </div>

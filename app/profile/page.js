@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import AuthShell from "../components/AuthShell";
 import Admin from "../admin/page";
 import { API_URL } from "../lib/api";
-import { authHeaders, clearSession, getSession, onSessionChange, readError } from "../lib/session";
+import { authHeaders, clearSession, getSession, onSessionChange } from "../lib/session";
 import { ROLE_LABELS, displayName } from "../lib/account";
 
 const EMPTY = { current: "", password: "", again: "" };
@@ -27,9 +27,10 @@ function ChangePassword() {
         body: JSON.stringify({ current: form.current, password: form.password }),
       });
       if (!res.ok) {
-        const message = await readError(res, "Could not change the password");
-        // A wrong current password is also a 401; only an expired login should sign the person out.
-        if (res.status === 401 && message !== "Current password is wrong") clearSession();
+        const failure = await res.json().catch(() => null);
+        const message = failure?.errorMessage || "Could not change the password";
+        // A wrong current password is also a 401; only an ended login should sign the person out.
+        if (res.status === 401 && message !== "Current password is wrong") clearSession(failure?.accountBlocked ? message : undefined);
         return fail(message);
       }
       setForm(EMPTY);

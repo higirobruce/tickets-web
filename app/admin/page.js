@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { API_URL } from "../lib/api";
 import AuthShell from "../components/AuthShell";
-import { getSession, homeFor, readError, setSession } from "../lib/session";
+import { getSession, homeFor, readError, setSession, takeSignOutReason } from "../lib/session";
 
 /**
  * Login form. With `dashboard` (the default, at /admin) a logged-in admin is sent to the
@@ -21,6 +21,8 @@ export default function Admin({ onLogin, dashboard = true }) {
   useEffect(() => {
     const current = getSession()?.user || null;
     if (dashboard && current) router.replace(homeFor(current));
+    const reason = takeSignOutReason();
+    if (reason) setError(reason);
   }, []);
 
   function login(e) {

@@ -1,17 +1,21 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { API_URL } from "../lib/api";
 import { readError, setSession } from "../lib/session";
 import { COUNTRY_CODE, MOBILE_HINT, isMobile, localNumber } from "../lib/phone";
+import Message from "../components/Message";
 
 export default function Signup() {
   const router = useRouter();
   const [form, setForm] = useState({ organisation: "", firstName: "", lastName: "", email: "", phone: "", password: "" });
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [waiting, setWaiting] = useState(null); // what the server says about the new account
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  // The button sits low on a phone; the answer replaces the form at the top.
+  useEffect(() => { if (waiting) window.scrollTo(0, 0); }, [waiting]);
 
   function submit(e) {
     e.preventDefault();
@@ -46,12 +50,21 @@ export default function Signup() {
         if (!res.ok) throw Error(await readError(res, "Could not create the account"));
         return res.json();
       })
-      .then((session) => {
-        setSession(session);
+      .then((result) => {
+        if (!result.token) return setWaiting(result.message);
+        setSession(result);
         router.push("/organiser");
       })
       .catch((err) => setError(`${err.message || err}`))
       .finally(() => setSubmitting(false));
+  }
+
+  if (waiting) {
+    return (
+      <Message title="Account created" text={waiting}>
+        <Link href="/" className="btn-primary">Back to events</Link>
+      </Message>
+    );
   }
 
   return (
@@ -102,6 +115,7 @@ export default function Signup() {
         <button type="submit" disabled={submitting} className="btn-primary btn-lg w-full">
           {submitting ? "Creating your account..." : "Create account"}
         </button>
+        <p className="text-sm text-ink-soft">New accounts are activated by our team before the first login.</p>
         <p className="text-sm text-ink-soft">
           Already have an account? <Link href="/admin" className="link">Log in</Link>
         </p>

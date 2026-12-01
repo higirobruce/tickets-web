@@ -1,6 +1,7 @@
 "use client";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { API_URL } from "../lib/api";
 import AuthShell from "../components/AuthShell";
 import { homeFor, readError, setSession } from "../lib/session";
@@ -27,10 +28,22 @@ function ResetForm() {
         return res.json();
       })
       .then((session) => {
+        // An account that is not active gets its new password, but no login.
+        if (!session.token) return setState({ busy: false, error: null, done: session.message });
         setSession(session);
         router.push(homeFor(session.user));
       })
       .catch((err) => setState({ busy: false, error: `${err.message || err}` }));
+  }
+
+  if (state.done) {
+    return (
+      <div className="card p-6 sm:p-8 space-y-4 w-full max-w-md">
+        <h1 className="font-display font-medium text-2xl">Password changed</h1>
+        <p role="status" className="notice-warn">{state.done}</p>
+        <Link href="/" className="btn-primary btn-lg w-full">Back to events</Link>
+      </div>
+    );
   }
 
   return (

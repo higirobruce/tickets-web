@@ -50,7 +50,11 @@ export default function MyEvents() {
               <div className="flex flex-wrap gap-2">
                 <Link href={managePath(event)} className="btn-secondary btn-sm">Dashboard</Link>
                 <Link href={`${managePath(event)}/edit`} className="btn-ghost btn-sm">Edit</Link>
-                {event.published !== false && <Link href={eventPath(event)} className="btn-ghost btn-sm">Public page</Link>}
+                {event.offSale ? (
+                  <span className="chip-warn self-center">Off sale: organiser not active</span>
+                ) : (
+                  event.published !== false && <Link href={eventPath(event)} className="btn-ghost btn-sm">Public page</Link>
+                )}
               </div>
             </div>
           ))}

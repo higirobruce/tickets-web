@@ -1,5 +1,5 @@
 "use client";
-import { authHeaders, clearSession, readError } from "./session";
+import { authHeaders, clearSession } from "./session";
 
 /** Base URL of tickets-backend, baked in at build time. */
 export const API_URL = process.env.NEXT_PUBLIC_TICKETS_BCKEND_URL;
@@ -13,8 +13,12 @@ async function request(method, path, body, { auth = true } = {}) {
     headers,
     body: body === undefined || upload ? body : JSON.stringify(body),
   });
-  if (res.status === 401 && auth) clearSession();
-  if (!res.ok) throw Object.assign(Error(await readError(res)), { status: res.status });
+  if (!res.ok) {
+    const failure = await res.json().catch(() => null);
+    const message = failure?.errorMessage || res.statusText || "Something went wrong";
+    if (res.status === 401 && auth) clearSession(failure?.accountBlocked ? message : undefined);
+    throw Object.assign(Error(message), { status: res.status });
+  }
   return res.json();
 }
 
