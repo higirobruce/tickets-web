@@ -18,9 +18,8 @@ import { api } from "@/app/lib/api";
 import OrganiserTools from "@/app/components/OrganiserTools";
 import Message from "@/app/components/Message";
 import EventControls from "@/app/components/EventControls";
-import { eventPath, managePath, ticketStatus } from "@/app/lib/events";
-import { eventTime } from "@/app/lib/format";
-import { ticketPath, ticketRef } from "@/app/lib/tickets";
+import { eventPath, managePath } from "@/app/lib/events";
+import TicketList from "@/app/components/TicketList";
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 ChartJS.defaults.font.family = "Poppins, sans-serif";
@@ -56,9 +55,6 @@ function Tile({ label, value, hint }) {
   );
 }
 
-const buyerPhone = (t) => t.payment?.phone ?? t.momoPayload?.payer?.partyId;
-const paidAmount = (t) => t.payment?.amount ?? t.momoPayload?.amount;
-
 export default function EventDashboard() {
   const { id } = useParams();
   const router = useRouter();
@@ -92,7 +88,7 @@ export default function EventDashboard() {
   }
   if (!data) return <main className="page py-8"><Loader /></main>;
 
-  const { event, totals, byPackage, recent } = data;
+  const { event, totals, byPackage } = data;
   const revenue = totals.revenue || [];
   const multiCurrency = new Set(byPackage.map((p) => p.currency)).size > 1;
   const labels = byPackage.map((p) => (multiCurrency ? `${p.title} (${p.currency})` : p.title));
@@ -182,51 +178,7 @@ export default function EventDashboard() {
 
       <OrganiserTools event={event} onChanged={load} />
 
-      <div className="card p-5 overflow-x-auto">
-        <div className="flex flex-row justify-between items-center mb-3">
-          <h2 className="font-display font-medium">Recent tickets</h2>
-          {refreshedAt && (
-            <div className="text-xs text-ink-soft">Updated {eventTime(refreshedAt).format("HH:mm:ss")}</div>
-          )}
-        </div>
-        {recent.length === 0 && (
-          <div className="text-sm text-ink-soft">
-            No tickets yet. Share the public page so buyers can pay online.
-          </div>
-        )}
-        {recent.length > 0 && (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Ticket</th>
-                <th>Package</th>
-                <th>Buyer</th>
-                <th className="num">Paid</th>
-                <th>Status</th>
-                <th>When</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recent.map((t) => (
-                <tr key={t._id}>
-                  <td className="nowrap tabular-nums">
-                    <Link href={ticketPath(t)} className="link">{ticketRef(t)}</Link>
-                  </td>
-                  <td className="nowrap">{t.ticketPackage?.title}</td>
-                  <td className="nowrap tabular-nums">{buyerPhone(t) ? `+${buyerPhone(t)}` : "—"}</td>
-                  <td className="num">{t.complimentary ? "Free" : paidAmount(t) ? `${Number(paidAmount(t)).toLocaleString()} ${t.payment?.currency ?? ""}`.trim() : "—"}</td>
-                  <td>
-                    <span className={t.status === "consumed" ? "chip-ok" : "chip-muted"}>
-                      {t.status === "consumed" ? "Checked in" : t.status === "pending" ? "Not used" : ticketStatus(t.status).label}
-                    </span>
-                  </td>
-                  <td className="nowrap text-ink-soft">{eventTime(t.createdAt).format("D MMM, HH:mm")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TicketList event={id} refreshedAt={refreshedAt} />
     </main>
   );
 }

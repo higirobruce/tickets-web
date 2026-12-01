@@ -9,6 +9,7 @@ import Loader from "../components/Loader";
 import Message from "../components/Message";
 import { eventTime, formatRange } from "../lib/format";
 import { EVENT_STATES, endOf, eventState, isOver } from "../lib/events";
+import { SearchField } from "../components/ListTools";
 import { ticketRef } from "../lib/tickets";
 import { beep, enableSound } from "../lib/beep";
 import { api } from "../lib/api";
@@ -55,8 +56,11 @@ function EventButton({ event, onChoose }) {
 
 /** Pick the event this gate is for. Nothing is scanned until one is chosen. */
 function Choose({ events, onChoose }) {
-  const main = events.filter(soon);
-  const other = events.filter((e) => !soon(e));
+  const [text, setText] = useState("");
+  const needle = text.trim().toLowerCase();
+  const shown = needle ? events.filter((e) => [e.title, e.location].filter(Boolean).join(" ").toLowerCase().includes(needle)) : events;
+  const main = shown.filter(soon);
+  const other = shown.filter((e) => !soon(e));
   const list = (items) => <div className="space-y-3">{items.map((e) => <EventButton key={e._id} event={e} onChoose={onChoose} />)}</div>;
   return (
     <section aria-label="Choose an event" className="space-y-4">
@@ -64,9 +68,11 @@ function Choose({ events, onChoose }) {
         <h2 className="font-display font-medium text-xl">Which event are you scanning?</h2>
         <p className="text-sm text-ink-soft">Tickets for any other event will be refused.</p>
       </div>
+      {events.length > 8 && <SearchField id="scan-event-search" value={text} onChange={setText} placeholder="Event name or place" />}
+      {shown.length === 0 && <p className="text-sm text-ink-soft">No event matches.</p>}
       {main.length > 0 && list(main)}
       {other.length > 0 && (
-        <details open={main.length === 0} className="space-y-3">
+        <details open={main.length === 0 || Boolean(needle)} className="space-y-3">
           <summary className="cursor-pointer text-sm font-medium text-brand">{main.length ? `Other events (${other.length})` : "Events"}</summary>
           <div className="pt-3">{list(other)}</div>
         </details>

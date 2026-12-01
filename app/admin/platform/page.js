@@ -1,10 +1,13 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { api } from "@/app/lib/api";
 import { getSession } from "@/app/lib/session";
 import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
+import Pager from "@/app/components/Pager";
+import { FilterField, SearchField } from "@/app/components/ListTools";
+import usePage from "@/app/hooks/usePage";
 import { eventTime, formatDateTime } from "@/app/lib/format";
 import { eventPath, managePath, saleState } from "@/app/lib/events";
 
@@ -33,6 +36,72 @@ function deactivationWarning(account, name) {
     ? ` Their ${account.upcoming === 1 ? "upcoming event goes" : `${account.upcoming} upcoming events go`} off sale and off the public site. Tickets already sold stay valid, but only platform admins and platform gate staff can scan them.`
     : "";
   return `Deactivate ${name}? They and their gate staff will be signed out and cannot log in.${events}`;
+}
+
+const SHOW_STATUS = [["", "All organisers"], ["pending", "Waiting for approval"], ["active", "Active"], ["deactivated", "Deactivated"]];
+const TOOLS_FROM = 8; // below this many organisers, the table needs no search
+
+/** The organisers table: search and filter once there are enough to need them, ten to a page. */
+function Organisers({ organisers, onStatus }) {
+  const [text, setText] = useState("");
+  const [show, setShow] = useState("");
+  const needle = text.trim().toLowerCase();
+  const found = useMemo(
+    () => organisers.filter((o) =>
+      (!show || statusOf(o) === show) &&
+      (!needle || [o.organisation, o.firstName, o.lastName, o.email].filter(Boolean).join(" ").toLowerCase().includes(needle))),
+    [organisers, needle, show]
+  );
+  const page = usePage(found, 10, `${needle}|${show}`);
+  const tools = organisers.length >= TOOLS_FROM;
+  return (
+    <section aria-label="Organisers" className="space-y-3">
+      <h2 className="section-title">Organisers</h2>
+      {tools && (
+        <div className="flex flex-wrap gap-3 items-end">
+          <SearchField id="organiser-search" value={text} onChange={setText} placeholder="Organisation, name or email" />
+          <FilterField id="organiser-show" label="Show" value={show} onChange={setShow} options={SHOW_STATUS} width="!w-52" />
+        </div>
+      )}
+      <div className="card overflow-x-auto">
+        <table className="data-table">
+          <thead>
+            <tr><th>Organisation</th><th>Status</th><th>Contact</th><th className="num">Events</th><th className="num">Tickets</th><th className="num">Revenue</th><th>Joined</th></tr>
+          </thead>
+          <tbody>
+            {page.rows.map((o) => (
+              <tr key={o._id}>
+                <td className="font-medium">{o.organisation || "—"}</td>
+                <td>
+                  <div className="flex flex-col items-start gap-2">
+                    <span className={STATUS[statusOf(o)].chip}>{STATUS[statusOf(o)].label}</span>
+                    <div className="flex gap-2">
+                      {statusOf(o) !== "active" && (
+                        <button type="button" className="btn-primary btn-sm" aria-label={`Activate ${o.email}`} onClick={() => onStatus(o, "active")}>Activate</button>
+                      )}
+                      {statusOf(o) !== "deactivated" && (
+                        <button type="button" className="btn-ghost btn-sm" aria-label={`Deactivate ${o.email}`} onClick={() => onStatus(o, "deactivated")}>Deactivate</button>
+                      )}
+                    </div>
+                  </div>
+                </td>
+                <td className="text-ink-soft">{o.firstName} {o.lastName}<br />{o.email}</td>
+                <td className="num">{o.events}</td>
+                <td className="num">{o.tickets}</td>
+                <td className="num">{revenueText(o.revenue)}</td>
+                <td className="nowrap text-ink-soft">{eventTime(o.createdAt).format("D MMM YYYY")}</td>
+              </tr>
+            ))}
+            {organisers.length === 0 && <tr><td colSpan="7" className="!py-6 text-ink-soft">No organisers have signed up yet.</td></tr>}
+            {organisers.length > 0 && found.length === 0 && (
+              <tr><td colSpan="7" className="!py-6 text-ink-soft">No organiser matches. <button type="button" className="link" onClick={() => { setText(""); setShow(""); }}>Show all</button></td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <Pager {...page} onPage={page.setPage} />
+    </section>
+  );
 }
 
 /** Platform-wide view for admins: every organiser, their sales, and recent events. */
@@ -100,42 +169,7 @@ export default function Platform() {
         <Tile label="Checked in" value={totals.consumed.toLocaleString()} />
       </div>
 
-      <section className="space-y-3">
-        <h2 className="section-title">Organisers</h2>
-        <div className="card overflow-x-auto">
-          <table className="data-table">
-            <thead>
-              <tr><th>Organisation</th><th>Status</th><th>Contact</th><th className="num">Events</th><th className="num">Tickets</th><th className="num">Revenue</th><th>Joined</th></tr>
-            </thead>
-            <tbody>
-              {organisers.map((o) => (
-                <tr key={o._id}>
-                  <td className="font-medium">{o.organisation || "—"}</td>
-                  <td>
-                    <div className="flex flex-col items-start gap-2">
-                      <span className={STATUS[statusOf(o)].chip}>{STATUS[statusOf(o)].label}</span>
-                      <div className="flex gap-2">
-                        {statusOf(o) !== "active" && (
-                          <button type="button" className="btn-primary btn-sm" aria-label={`Activate ${o.email}`} onClick={() => setStatus(o, "active")}>Activate</button>
-                        )}
-                        {statusOf(o) !== "deactivated" && (
-                          <button type="button" className="btn-ghost btn-sm" aria-label={`Deactivate ${o.email}`} onClick={() => setStatus(o, "deactivated")}>Deactivate</button>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="text-ink-soft">{o.firstName} {o.lastName}<br />{o.email}</td>
-                  <td className="num">{o.events}</td>
-                  <td className="num">{o.tickets}</td>
-                  <td className="num">{revenueText(o.revenue)}</td>
-                  <td className="nowrap text-ink-soft">{eventTime(o.createdAt).format("D MMM YYYY")}</td>
-                </tr>
-              ))}
-              {organisers.length === 0 && <tr><td colSpan="7" className="!py-6 text-ink-soft">No organisers have signed up yet.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <Organisers organisers={organisers} onStatus={setStatus} />
 
       <section className="space-y-3">
         <h2 className="section-title">Recent events</h2>

@@ -5,6 +5,10 @@ import { api } from "@/app/lib/api";
 import { getSession } from "@/app/lib/session";
 import useProviders from "@/app/hooks/useProviders";
 import Loader from "@/app/components/Loader";
+import Pager, { placeOf } from "@/app/components/Pager";
+import { FilterField, PerPage, SearchField } from "@/app/components/ListTools";
+import useListControls from "@/app/hooks/useListControls";
+import useServerList from "@/app/hooks/useServerList";
 import Message from "@/app/components/Message";
 import { eventTime } from "@/app/lib/format";
 
@@ -23,29 +27,20 @@ export default function Payments() {
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState("PENDING");
   const [provider, setProvider] = useState("All");
-  const [payments, setPayments] = useState(null);
-  const [error, setError] = useState(null);
+  const list = useListControls();
+  const { data, error, loading, reload } = useServerList("/admin/payments", {
+    status: status === "All" ? "" : status,
+    provider: provider === "All" ? "" : provider,
+    q: list.search,
+    page: list.page,
+    size: list.size,
+  }, { onPage: list.setPage });
+  const payments = data?.payments || null;
   const [checks, setChecks] = useState({}); // refId -> { busy, text, bad }
-
-  function load() {
-    const params = new URLSearchParams();
-    if (status !== "All") params.set("status", status);
-    if (provider !== "All") params.set("provider", provider);
-    const query = params.toString();
-    setError(null);
-    return api
-      .get(`/admin/payments${query ? `?${query}` : ""}`)
-      .then((res) => setPayments(res.payments || []))
-      .catch((err) => setError(`${err.message || err}`));
-  }
 
   useEffect(() => {
     setUser(getSession()?.user || null);
   }, []);
-  useEffect(() => {
-    setPayments(null);
-    load();
-  }, [status, provider]);
 
   async function verify(refId) {
     setChecks((c) => ({ ...c, [refId]: { busy: true } }));
@@ -53,7 +48,7 @@ export default function Payments() {
       const res = await api.post(`/admin/payments/${refId}/verify`);
       const text = res.reason ? `${res.status}: ${res.reason}` : res.status;
       setChecks((c) => ({ ...c, [refId]: { text, bad: res.status === "FAILED" } }));
-      load();
+      reload();
     } catch (err) {
       setChecks((c) => ({ ...c, [refId]: { text: `${err.message || err}`, bad: true } }));
     }
@@ -75,26 +70,18 @@ export default function Payments() {
       </div>
 
       <div className="flex flex-wrap gap-4 items-end">
-        <div>
-          <label htmlFor="status" className="label">Status</label>
-          <select id="status" className="input !w-40 py-1.5" value={status} onChange={(e) => setStatus(e.target.value)}>
-            {STATUS_FILTERS.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="provider" className="label">Provider</label>
-          <select id="provider" className="input !w-40 py-1.5" value={provider} onChange={(e) => setProvider(e.target.value)}>
-            <option value="All">All</option>
-            {providers.map((p) => <option key={p.id} value={p.id}>{p.id}</option>)}
-          </select>
-        </div>
-        <button type="button" className="btn-ghost btn-sm" onClick={load}>Refresh</button>
+        <SearchField id="payment-search" value={list.text} onChange={list.setText} placeholder="Reference, transaction ID, phone or buyer" />
+        <FilterField id="status" label="Status" value={status} onChange={(v) => { setStatus(v); list.first(); }} options={STATUS_FILTERS.map((x) => [x, x])} />
+        <FilterField id="provider" label="Provider" value={provider} onChange={(v) => { setProvider(v); list.first(); }} options={[["All", "All"], ...providers.map((p) => [p.id, p.id])]} />
+        <PerPage id="payment-size" value={list.size} onChange={list.setSize} />
+        <button type="button" className="btn-ghost btn-sm" onClick={reload}>Refresh</button>
       </div>
 
       {error && <div className="notice-bad max-w-md">{error}</div>}
       {!payments && !error && <Loader />}
       {payments && (
-        <div className="card overflow-x-auto">
+        <div className="space-y-4">
+        <div className={`card overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
           <table className="data-table">
             <thead>
               <tr>
@@ -139,10 +126,12 @@ export default function Payments() {
                 );
               })}
               {payments.length === 0 && (
-                <tr><td colSpan="9" className="!py-6 text-ink-soft">No payments match these filters.</td></tr>
+                <tr><td colSpan="9" className="!py-6 text-ink-soft">No payments match.</td></tr>
               )}
             </tbody>
           </table>
+        </div>
+        <Pager {...placeOf(data, payments.length)} onPage={list.setPage} />
         </div>
       )}
     </main>

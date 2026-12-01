@@ -5,6 +5,10 @@ import Admin from "../admin/page";
 import AuthShell from "../components/AuthShell";
 import Message from "../components/Message";
 import Loader from "../components/Loader";
+import Pager, { placeOf } from "../components/Pager";
+import { PerPage, SearchField } from "../components/ListTools";
+import useListControls from "../hooks/useListControls";
+import useServerList from "../hooks/useServerList";
 import { api } from "../lib/api";
 import { getSession, onSessionChange } from "../lib/session";
 import { saleState } from "../lib/events";
@@ -173,9 +177,13 @@ function Register({ onDone }) {
 }
 
 /** What was decided: totals for each person, to set against the merchant records, then every payment. */
-function Done({ data, isAdmin }) {
+function Done({ isAdmin, active }) {
+  const list = useListControls();
+  const { data, error, loading } = useServerList("/agent/payments", { view: "done", q: list.search, page: list.page, size: list.size }, { enabled: active, onPage: list.setPage });
+  if (error) return <div role="alert" className="notice-bad">{error}</div>;
   if (!data) return <Loader />;
   const { payments, totals = [] } = data;
+  const everything = !list.search && data.total === 0;
   return (
     <div className="space-y-5">
       {totals.length > 0 && (
@@ -195,30 +203,43 @@ function Done({ data, isAdmin }) {
           </table>
         </div>
       )}
-      {payments.length === 0 ? (
+      {everything ? (
         <div className="card p-6 text-sm text-ink-soft">Nothing has been confirmed or rejected yet.</div>
       ) : (
-        <div className="card overflow-x-auto">
-          <table className="data-table">
-            <thead><tr><th>Transaction ID</th><th>Result</th><th className="num">Amount</th><th>By</th><th>When</th><th>Phone</th><th>Event</th><th>Tickets</th></tr></thead>
-            <tbody>
-              {payments.map((p) => (
-                <tr key={p.refId}>
-                  <td className="font-medium nowrap">{p.transactionId}</td>
-                  <td className="nowrap">
-                    <span className={STATUS[p.status]?.chip || "chip-muted"}>{STATUS[p.status]?.label || p.status}</span>
-                    {p.direct && <span className="chip-muted ml-1">Direct</span>}
-                  </td>
-                  <td className="num nowrap">{money(p.amount, p.currency)}</td>
-                  <td className="nowrap">{p.decidedBy || "—"}</td>
-                  <td className="nowrap text-ink-soft">{p.decidedAt ? when(p.decidedAt) : "—"}</td>
-                  <td className="nowrap tabular-nums">+{p.phone}</td>
-                  <td className="min-w-40">{p.event?.title}</td>
-                  <td className="nowrap">{p.tickets.join(", ") || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-3 items-end">
+            <SearchField id="done-search" value={list.text} onChange={list.setText} placeholder="Transaction ID, phone, buyer or event" />
+            <PerPage id="done-size" value={list.size} onChange={list.setSize} />
+          </div>
+          {payments.length === 0 ? (
+            <div className="card p-6 text-sm text-ink-soft">No payments match. <button type="button" className="link" onClick={list.clear}>Show all</button></div>
+          ) : (
+            <>
+              <div className={`card overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
+                <table className="data-table">
+                  <thead><tr><th>Transaction ID</th><th>Result</th><th className="num">Amount</th><th>By</th><th>When</th><th>Phone</th><th>Event</th><th>Tickets</th></tr></thead>
+                  <tbody>
+                    {payments.map((p) => (
+                      <tr key={p.refId}>
+                        <td className="font-medium nowrap">{p.transactionId}</td>
+                        <td className="nowrap">
+                          <span className={STATUS[p.status]?.chip || "chip-muted"}>{STATUS[p.status]?.label || p.status}</span>
+                          {p.direct && <span className="chip-muted ml-1">Direct</span>}
+                        </td>
+                        <td className="num nowrap">{money(p.amount, p.currency)}</td>
+                        <td className="nowrap">{p.decidedBy || "—"}</td>
+                        <td className="nowrap text-ink-soft">{p.decidedAt ? when(p.decidedAt) : "—"}</td>
+                        <td className="nowrap tabular-nums">+{p.phone}</td>
+                        <td className="min-w-40">{p.event?.title}</td>
+                        <td className="nowrap">{p.tickets.join(", ") || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pager {...placeOf(data, payments.length)} onPage={list.setPage} />
+            </>
+          )}
         </div>
       )}
     </div>
@@ -227,30 +248,18 @@ function Done({ data, isAdmin }) {
 
 function Desk({ user }) {
   const [tab, setTab] = useState("waiting");
-  const [waiting, setWaiting] = useState(null);
-  const [done, setDone] = useState(null);
   const [notice, setNotice] = useState(null);
-  const [error, setError] = useState(null);
-
-  const loadWaiting = () =>
-    api.get("/agent/payments").then((res) => { setWaiting(res.payments); setError(null); }).catch((err) => setError(`${err.message || err}`));
-  const loadDone = () =>
-    api.get("/agent/payments?view=done").then(setDone).catch((err) => setError(`${err.message || err}`));
-
-  useEffect(() => {
-    loadWaiting();
-    const timer = setInterval(loadWaiting, REFRESH_MS);
-    return () => clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    if (tab === "done") loadDone();
-  }, [tab]);
+  const list = useListControls();
+  const queue = useServerList("/agent/payments", { q: list.search, page: list.page, size: list.size }, { refreshMs: REFRESH_MS, onPage: list.setPage });
+  const waiting = queue.data;
+  const error = queue.error;
 
   const finished = (message) => {
     if (message) setNotice(message);
-    loadWaiting();
+    queue.reload();
   };
-  const tabs = [["waiting", `Waiting${waiting ? ` (${waiting.length})` : ""}`], ["register", "Register a buyer"], ["done", "Done"]];
+  const everyone = !list.search;
+  const tabs = [["waiting", `Waiting${waiting && everyone ? ` (${waiting.total})` : ""}`], ["register", "Register a buyer"], ["done", "Done"]];
 
   return (
     <main className="page py-8 space-y-6 !max-w-5xl">
@@ -264,22 +273,34 @@ function Desk({ user }) {
         {tabs.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "btn-primary btn-sm" : "btn-ghost btn-sm"} onClick={() => { setTab(id); setNotice(null); }}>{label}</button>
         ))}
-        {tab === "waiting" && <button type="button" className="btn-ghost btn-sm ml-auto" onClick={loadWaiting}>Refresh</button>}
+        {tab === "waiting" && <button type="button" className="btn-ghost btn-sm ml-auto" onClick={queue.reload}>Refresh</button>}
       </div>
       {notice && <div role="status" className="notice-ok">{notice}</div>}
-      {error && <div role="alert" className="notice-bad">{error}</div>}
+      {error && tab === "waiting" && <div role="alert" className="notice-bad">{error}</div>}
 
       {tab === "waiting" && (
-        !waiting ? !error && <Loader /> : waiting.length === 0 ? (
+        !waiting ? !error && <Loader /> : waiting.total === 0 && everyone ? (
           <div className="card p-6 text-sm text-ink-soft">
             No payments are waiting{user.role === "agent" ? " on your events" : ""}. This list refreshes by itself.
           </div>
         ) : (
-          <div className="space-y-4">{waiting.map((p) => <Waiting key={p.refId} payment={p} onDone={finished} />)}</div>
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-3 items-end">
+              <SearchField id="waiting-search" value={list.text} onChange={list.setText} placeholder="Transaction ID, phone, buyer or event" />
+            </div>
+            {waiting.payments.length === 0 ? (
+              <div className="card p-6 text-sm text-ink-soft">No waiting payment matches. <button type="button" className="link" onClick={list.clear}>Show all</button></div>
+            ) : (
+              <>
+                <div className="space-y-4">{waiting.payments.map((p) => <Waiting key={p.refId} payment={p} onDone={finished} />)}</div>
+                <Pager {...placeOf(waiting, waiting.payments.length)} onPage={list.setPage} />
+              </>
+            )}
+          </div>
         )
       )}
       {tab === "register" && <Register onDone={finished} />}
-      {tab === "done" && <Done data={done} isAdmin={user.role === "admin"} />}
+      {tab === "done" && <Done isAdmin={user.role === "admin"} active />}
     </main>
   );
 }

@@ -1,11 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { api } from "@/app/lib/api";
 import { getSession } from "@/app/lib/session";
 import { isOver } from "@/app/lib/events";
 import { eventTime } from "@/app/lib/format";
 import Loader from "@/app/components/Loader";
+import Pager from "@/app/components/Pager";
+import { SearchField } from "@/app/components/ListTools";
+import usePage from "@/app/hooks/usePage";
 
 const EMPTY = { firstName: "", lastName: "", email: "", password: "", role: "staff", events: [], allEvents: false };
 const NAME = { staff: "gate staff", agent: "agent" };
@@ -114,6 +117,30 @@ function Member({ member, events, isAdmin, onChanged, onError }) {
   );
 }
 
+const TOOLS_FROM = 7; // below this many people, the lists need no search
+
+/** One list of people (gate staff or agents), ten to a page. */
+function Group({ title, role, group, everyone, needle, ...rest }) {
+  const page = usePage(group, 10, needle);
+  return (
+    <section aria-label={title} className="space-y-3">
+      <h2 className="section-title">{title}</h2>
+      {everyone === 0 ? (
+        <div className="card p-6 text-sm text-ink-soft">{role === "agent" ? "No agents yet." : "No gate staff yet. Add the people who will work the gate."}</div>
+      ) : group.length === 0 ? (
+        <div className="card p-6 text-sm text-ink-soft">No one here matches.</div>
+      ) : (
+        <>
+          <div className="card divide-y divide-mist">
+            {page.rows.map((m) => <Member key={m._id} member={m} {...rest} />)}
+          </div>
+          <Pager {...page} onPage={page.setPage} />
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Gate staff for an organiser; gate staff and sales agents for the platform admin. Each works only on chosen events. */
 export default function TeamPage() {
   const [user, setUser] = useState(null);
@@ -122,6 +149,7 @@ export default function TeamPage() {
   const [error, setError] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
+  const [text, setText] = useState("");
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const isAdmin = user?.role === "admin";
 
@@ -156,6 +184,7 @@ export default function TeamPage() {
       .finally(() => setSaving(false));
   }
 
+  const needle = text.trim().toLowerCase();
   const groups = isAdmin
     ? [["Gate staff", "staff"], ["Agents", "agent"]]
     : [["Your gate staff", "staff"]];
@@ -195,20 +224,15 @@ export default function TeamPage() {
       </form>
 
       {!members && !error && <Loader />}
+      {members && members.length >= TOOLS_FROM && (
+        <div className="flex flex-wrap gap-3 items-end">
+          <SearchField id="team-search" value={text} onChange={setText} placeholder="Name or email" />
+        </div>
+      )}
       {members && groups.map(([title, role]) => {
-        const group = members.filter((m) => m.role === role);
-        return (
-          <section key={role} aria-label={title} className="space-y-3">
-            <h2 className="section-title">{title}</h2>
-            {group.length === 0 ? (
-              <div className="card p-6 text-sm text-ink-soft">{role === "agent" ? "No agents yet." : "No gate staff yet. Add the people who will work the gate."}</div>
-            ) : (
-              <div className="card divide-y divide-mist">
-                {group.map((m) => <Member key={m._id} member={m} events={events} isAdmin={isAdmin} onChanged={load} onError={setError} />)}
-              </div>
-            )}
-          </section>
-        );
+        const all = members.filter((m) => m.role === role);
+        const group = needle ? all.filter((m) => [m.firstName, m.lastName, m.email, m.organiserName].filter(Boolean).join(" ").toLowerCase().includes(needle)) : all;
+        return <Group key={role} title={title} role={role} group={group} everyone={all.length} needle={needle} events={events} isAdmin={isAdmin} onChanged={load} onError={setError} />;
       })}
     </main>
   );
