@@ -21,7 +21,7 @@ export default function ScanPage() {
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState([]);
   const clearTimer = useRef(null);
-  const [assigned, setAssigned] = useState(null); // gate staff: the events they may admit
+  const [assigned, setAssigned] = useState(null); // gate staff: { events, all } they may admit
 
   useEffect(() => {
     const read = () => setUser(getSession()?.user || null);
@@ -31,7 +31,9 @@ export default function ScanPage() {
 
   useEffect(() => {
     if (user?.role !== "staff") return setAssigned(null);
-    api.get("/events/assigned").then((list) => setAssigned(list.filter((e) => !isOver(e)))).catch(() => setAssigned(null));
+    Promise.all([api.get("/events/assigned"), api.get("/users/me")])
+      .then(([list, me]) => setAssigned({ events: list.filter((e) => !isOver(e)), all: Boolean(me.allEvents) }))
+      .catch(() => setAssigned(null));
   }, [user]);
 
   async function admit(code) {
@@ -80,8 +82,10 @@ export default function ScanPage() {
         <span className="text-xs text-ink-soft truncate pl-3">{user.email}</span>
       </div>
 
-      {assigned && (assigned.length ? (
-        <p className="text-sm text-ink-soft">Your events: <span className="font-medium text-ink">{assigned.map((e) => e.title).join(", ")}</span></p>
+      {assigned && (assigned.all ? (
+        <p className="text-sm text-ink-soft">Your events: <span className="font-medium text-ink">all of them, including new ones</span></p>
+      ) : assigned.events.length ? (
+        <p className="text-sm text-ink-soft">Your events: <span className="font-medium text-ink">{assigned.events.map((e) => e.title).join(", ")}</span></p>
       ) : (
         <div className="notice-warn">You are not assigned to any upcoming event. Ask your organiser or the admin to add you.</div>
       ))}

@@ -7,21 +7,28 @@ import { isOver } from "@/app/lib/events";
 import { eventTime } from "@/app/lib/format";
 import Loader from "@/app/components/Loader";
 
-const EMPTY = { firstName: "", lastName: "", email: "", password: "", role: "staff", events: [] };
+const EMPTY = { firstName: "", lastName: "", email: "", password: "", role: "staff", events: [], allEvents: false };
 const NAME = { staff: "gate staff", agent: "agent" };
 const CANNOT = { staff: "cannot admit tickets", agent: "cannot confirm payments" };
 
 /** The events a person can be given: the ones still to come, plus any they already have. */
 const choices = (events, chosen) => events.filter((e) => !isOver(e) || chosen.includes(e._id));
 
-function EventChecklist({ events, chosen, onChange, legend }) {
+/** What "all events" means for this person: the organiser's own, or every event on the platform. */
+const allLabel = (scope) => (scope === "own" ? "All my events, including new ones" : scope ? `All of ${scope}'s events, including new ones` : "All events, including new ones");
+
+function EventChecklist({ events, chosen, onChange, legend, all, onAll, scope }) {
   const list = choices(events, chosen);
   const toggle = (id) => onChange(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
   return (
     <fieldset className="space-y-2">
       <legend className="label">{legend}</legend>
-      {list.length === 0 && <p className="text-sm text-ink-soft">There are no upcoming events to assign.</p>}
-      <div className="grid gap-1.5 p-px sm:grid-cols-2 max-h-64 overflow-y-auto">
+      <label className="flex items-center gap-2 rounded-[var(--radius-control)] bg-brand-soft px-3 py-2 text-sm font-medium cursor-pointer">
+        <input type="checkbox" className="accent-brand" checked={all} onChange={(e) => onAll(e.target.checked)} />
+        {allLabel(scope)}
+      </label>
+      {!all && list.length === 0 && <p className="text-sm text-ink-soft">There are no upcoming events to assign.</p>}
+      {!all && <div className="grid gap-1.5 p-px sm:grid-cols-2 max-h-64 overflow-y-auto">
         {list.map((e) => (
           <label key={e._id} className="flex items-start gap-2 rounded-[var(--radius-control)] px-3 py-2 text-sm ring-1 ring-line cursor-pointer">
             <input type="checkbox" className="mt-1 accent-brand" checked={chosen.includes(e._id)} onChange={() => toggle(e._id)} />
@@ -31,18 +38,19 @@ function EventChecklist({ events, chosen, onChange, legend }) {
             </span>
           </label>
         ))}
-      </div>
+      </div>}
     </fieldset>
   );
 }
 
 /** One gate account or agent: who they are, their events, and what can be done about them. */
 function Member({ member, events, isAdmin, onChanged, onError }) {
-  const [editing, setEditing] = useState(null); // the events being chosen
+  const [editing, setEditing] = useState(null); // { events, all } while being changed
   const [busy, setBusy] = useState(false);
   const assigned = member.events || [];
   // An organiser's own staff can only work that organiser's events.
   const open = member.organiser && isAdmin ? events.filter((e) => e.owner === member.organiser) : events;
+  const scope = !member.organiser ? undefined : isAdmin ? member.organiserName : "own";
   const titles = events.filter((e) => assigned.includes(e._id));
   const active = member.status !== "deactivated";
 
@@ -78,13 +86,15 @@ function Member({ member, events, isAdmin, onChanged, onError }) {
           {member.organiserName && <div className="text-xs text-ink-soft">Works for {member.organiserName}</div>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {editing === null && <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => setEditing(assigned.filter((id) => open.some((e) => e._id === id)))}>Choose events</button>}
+          {editing === null && <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => setEditing({ events: assigned.filter((id) => open.some((e) => e._id === id)), all: Boolean(member.allEvents) })}>Choose events</button>}
           {isAdmin && <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => setStatus(active ? "deactivated" : "active")}>{active ? "Deactivate" : "Activate"}</button>}
           <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={remove}>Remove</button>
         </div>
       </div>
       {editing === null ? (
-        titles.length ? (
+        member.allEvents ? (
+          <div className="flex flex-wrap gap-1.5"><span className="chip-ok">{allLabel(scope).replace("All my events", "All their events")}</span></div>
+        ) : titles.length ? (
           <div className="flex flex-wrap gap-1.5">
             {titles.map((e) => <span key={e._id} className={isOver(e) ? "chip-muted" : "chip-ok"}>{e.title}{isOver(e) ? " (ended)" : ""}</span>)}
           </div>
@@ -93,9 +103,9 @@ function Member({ member, events, isAdmin, onChanged, onError }) {
         )
       ) : (
         <div className="space-y-3">
-          <EventChecklist events={open} chosen={editing} onChange={setEditing} legend={`Events for ${member.firstName}`} />
+          <EventChecklist events={open} chosen={editing.events} onChange={(chosen) => setEditing({ ...editing, events: chosen })} all={editing.all} onAll={(all) => setEditing({ ...editing, all })} scope={scope} legend={`Events for ${member.firstName}`} />
           <div className="flex gap-2">
-            <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={() => run(() => api.put(`/users/staff/${member._id}/events`, { events: editing }))}>Save events</button>
+            <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={() => run(() => api.put(`/users/staff/${member._id}/events`, { events: editing.events, allEvents: editing.all }))}>Save events</button>
             <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
           </div>
         </div>
@@ -176,7 +186,7 @@ export default function TeamPage() {
         <div><label htmlFor="email" className="label">Email (their username)</label><input id="email" type="email" className="input" value={form.email} onChange={set("email")} /></div>
         <div><label htmlFor="password" className="label">Password</label><input id="password" type="text" className="input" value={form.password} onChange={set("password")} autoComplete="off" /></div>
         <div className="sm:col-span-2">
-          <EventChecklist events={events} chosen={form.events} onChange={(chosen) => setForm({ ...form, events: chosen })} legend="Events they work on" />
+          <EventChecklist events={events} chosen={form.events} onChange={(chosen) => setForm({ ...form, events: chosen })} all={form.allEvents} onAll={(all) => setForm({ ...form, allEvents: all })} scope={isAdmin ? undefined : "own"} legend="Events they work on" />
         </div>
         {error && <div role="alert" className="notice-bad sm:col-span-2">{error}</div>}
         <div className="sm:col-span-2">
