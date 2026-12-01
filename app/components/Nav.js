@@ -23,7 +23,7 @@ export default function Nav() {
 
   const links = user
     ? [
-        { href: "/", label: "Events" },
+        { href: "/#events", label: "Events" },
         ...(user.role !== "staff" ? [{ href: "/organiser", label: "My events" }] : []),
         ...(user.role === "admin" ? [
               { href: "/admin/platform", label: "Platform" },
@@ -32,7 +32,7 @@ export default function Nav() {
         { href: "/scan", label: "Scan" },
       ]
     : [
-        { href: "/", label: "Events" },
+        { href: "/#events", label: "Events" },
         { href: "/admin", label: "Log in" },
       ];
 
@@ -41,7 +41,10 @@ export default function Nav() {
     router.push("/");
   }
 
-  const current = (href) => (href === "/" || href === "/admin" ? pathname === href : pathname.startsWith(href));
+  const current = (href) => {
+    const page = href.split("#")[0];
+    return page === "/" || page === "/admin" ? pathname === page : pathname.startsWith(page);
+  };
 
   const items = (
     <>
@@ -49,6 +52,7 @@ export default function Nav() {
         <Link
           key={l.href}
           href={l.href}
+          onClick={() => setOpen(false)} // a link to a section of this page does not change the path
           aria-current={current(l.href) ? "page" : undefined}
           className="text-sm font-medium py-1 hover:text-brand aria-[current=page]:text-brand"
         >

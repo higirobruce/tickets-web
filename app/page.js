@@ -2,6 +2,7 @@ import Link from "next/link";
 import EventCard from "./components/EventCard";
 import PosterImage from "./components/PosterImage";
 import Reveal from "./components/Reveal";
+import ScrollToHash from "./components/ScrollToHash";
 import { fetchPublic } from "./lib/server-api";
 import { eventTime } from "./lib/format";
 import { saleState } from "./lib/events";
@@ -60,6 +61,7 @@ export default async function Home() {
 
       <div className="page py-12 space-y-14">
         <section id="events" className="scroll-mt-24 space-y-6">
+          <ScrollToHash id="events" />
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="section-title">Upcoming events</h2>
             <span className="text-sm text-ink-soft whitespace-nowrap">{onSale.length} on sale</span>
