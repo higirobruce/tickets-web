@@ -39,12 +39,18 @@ async function seed(request) {
 test("buy a ticket, open it from its link, scan it, see it on the dashboard", async ({ page, request }) => {
   const { event, organiser } = await seed(request);
 
-  // Home lists the event
+  // Home lists the event, with every ticket type and its price
   await page.goto("/");
   await expect(page.getByRole("heading", { name: event.title }).first()).toBeVisible();
+  const card = page.getByRole("article").filter({ hasText: event.title }).first();
+  await expect(card.getByRole("listitem")).toHaveText([/Regular\s*5,000 BIF/, /VIP\s*20,000 BIF/]);
+
+  // The card leads to the event's readable address, and an old link with the id moves there too
+  await expect(card.getByRole("link", { name: "Buy ticket" })).toHaveAttribute("href", `/events/${event.slug}`);
+  await page.goto(`/events/${event._id}`);
+  await expect(page).toHaveURL(`/events/${event.slug}`);
 
   // Event page: pick VIP and pay
-  await page.goto(`/events/${event._id}`);
   // Two tickets on sale: nothing is chosen for the buyer, and the page says what to do.
   await expect(page.getByText("Choose a ticket to continue.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
@@ -74,7 +80,7 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
   await expect(page.getByText("Ticket already used")).toBeVisible();
 
   // Organiser dashboard counts it
-  await page.goto(`/organiser/events/${event._id}`);
+  await page.goto(`/organiser/events/${event.slug}`);
   await expect(page.getByText(event.title)).toBeVisible();
   await expect(page.getByText("Tickets issued").locator("..").getByText("1", { exact: true })).toBeVisible();
   await expect(page.getByText("Checked in", { exact: true }).locator("..").getByText("1", { exact: true })).toBeVisible();
@@ -103,7 +109,7 @@ test("organiser can sign up and create an event through the UI", async ({ page }
   await expect.poll(() => preview.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   await page.getByLabel("Price").first().fill("3000");
   await page.getByRole("button", { name: "Publish event" }).click();
-  await expect(page).toHaveURL(/\/organiser\/events\/[0-9a-f]{24}$/);
+  await expect(page).toHaveURL(/\/organiser\/events\/ui-event-\d+$/);
   await expect(page.getByText(`UI Event ${suffix}`)).toBeVisible();
 
   // The public page shows the uploaded poster through the website's image resizer.

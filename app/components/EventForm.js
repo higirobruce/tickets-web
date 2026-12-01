@@ -4,11 +4,13 @@ import { useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { API_URL, api } from "@/app/lib/api";
 import PosterUpload from "./PosterUpload";
+import { managePath } from "@/app/lib/events";
 import useProviders from "@/app/hooks/useProviders";
 import { eventTime, fromDateInput, toDateInput } from "@/app/lib/format";
 
 const STATUSES = ["upcoming", "pending", "ongoing", "postponed", "cancelled", "expired"];
-const CURRENCIES = ["BIF", "USD", "EUR"];
+/** The currencies a ticket can be priced in, each with the country and dialling code shown beside it. */
+const CURRENCIES = { BIF: "Burundi +257", USD: "USA +1", EUR: "Europe" };
 const emptyPackage = () => ({ title: "", price: "", currency: "BIF", capacity: "", soldOut: false });
 
 /** Create or edit an event. Pass `event` to edit. */
@@ -81,7 +83,7 @@ export default function EventForm({ event }) {
     setSaving(true);
     const request = event ? api.put(`/events/${event._id}`, body) : api.post("/events", body);
     request
-      .then((saved) => router.push(`/organiser/events/${saved._id}`))
+      .then((saved) => router.push(managePath(saved)))
       .catch((err) => {
         setError(`${err.message || err}`);
         setSaving(false);
@@ -89,7 +91,7 @@ export default function EventForm({ event }) {
   }
 
   return (
-    <form onSubmit={submit} className="card p-5 sm:p-8 space-y-6 max-w-3xl">
+    <form onSubmit={submit} className="card p-5 sm:p-8 space-y-6 max-w-4xl">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label htmlFor="title" className="label">Event title</label>
@@ -131,43 +133,44 @@ export default function EventForm({ event }) {
             Add package
           </button>
         </div>
-        <div className="hidden sm:grid grid-cols-12 gap-2 text-xs text-ink-soft px-1">
-          <div className="col-span-4">Name</div>
+        <div className="hidden lg:grid grid-cols-12 gap-2 text-xs text-ink-soft px-1">
+          <div className="col-span-3">Name</div>
           <div className="col-span-2">Price</div>
-          <div className="col-span-2">Currency</div>
+          <div className="col-span-3">Currency</div>
           <div className="col-span-2">Capacity</div>
           <div className="col-span-1">Sold out</div>
         </div>
         {form.packages.map((p, i) => (
-          <div key={i} className="grid grid-cols-12 gap-2 items-end sm:items-center rounded-[var(--radius-control)] ring-1 ring-mist p-3 sm:p-0 sm:ring-0">
-            <div className="col-span-12 sm:col-span-4">
-              <span aria-hidden="true" className="label sm:hidden">Name</span>
+          <div key={i} className="grid grid-cols-12 gap-2 items-end lg:items-center rounded-[var(--radius-control)] ring-1 ring-mist p-3 lg:p-0 lg:ring-0">
+            <div className="col-span-12 lg:col-span-3">
+              <span aria-hidden="true" className="label lg:hidden">Name</span>
               <input aria-label="Package name" className="input" value={p.title} placeholder="VIP" onChange={(e) => setPackage(i, "title", e.target.value)} />
             </div>
-            <div className="col-span-6 sm:col-span-2">
-              <span aria-hidden="true" className="label sm:hidden">Price</span>
+            <div className="col-span-6 lg:col-span-2">
+              <span aria-hidden="true" className="label lg:hidden">Price</span>
               <input aria-label="Price" type="number" min="0" className="input" value={p.price} placeholder="5000" onChange={(e) => setPackage(i, "price", e.target.value)} />
             </div>
-            <div className="col-span-6 sm:col-span-2">
-              <span aria-hidden="true" className="label sm:hidden">Currency</span>
+            <div className="col-span-12 lg:col-span-3 max-lg:order-1">
+              <span aria-hidden="true" className="label lg:hidden">Currency</span>
               <select aria-label="Currency" className="input" value={p.currency} onChange={(e) => setPackage(i, "currency", e.target.value)}>
                 {/* A package saved earlier in another currency keeps it until changed. */}
-                {(CURRENCIES.includes(p.currency) ? CURRENCIES : [...CURRENCIES, p.currency]).map((c) => <option key={c} value={c}>{c}</option>)}
+                {Object.entries(CURRENCIES).map(([code, place]) => <option key={code} value={code}>{`${code} (${place})`}</option>)}
+                {!CURRENCIES[p.currency] && <option value={p.currency}>{p.currency}</option>}
               </select>
             </div>
-            <div className="col-span-6 sm:col-span-2">
-              <span aria-hidden="true" className="label sm:hidden">Capacity</span>
+            <div className="col-span-6 lg:col-span-2">
+              <span aria-hidden="true" className="label lg:hidden">Capacity</span>
               <input aria-label="Capacity" type="number" min={p.sold || 0} className="input" value={p.capacity} placeholder="∞" title={p.sold ? `${p.sold} already sold` : "Leave empty for unlimited"} onChange={(e) => setPackage(i, "capacity", e.target.value)} />
             </div>
-            <label className="col-span-4 sm:col-span-1 flex h-10 items-center sm:justify-center gap-2 text-sm">
+            <label className="col-span-4 lg:col-span-1 max-lg:order-2 flex h-10 items-center lg:justify-center gap-2 text-sm">
               <input type="checkbox" aria-label="Sold out" className="size-4" checked={Boolean(p.soldOut)} onChange={(e) => setPackage(i, "soldOut", e.target.checked)} />
-              <span aria-hidden="true" className="sm:hidden">Sold out</span>
+              <span aria-hidden="true" className="lg:hidden">Sold out</span>
             </label>
-            <button type="button" aria-label="Remove package" className="col-span-2 sm:col-span-1 flex h-10 items-center justify-center text-ink-soft hover:text-bad cursor-pointer" onClick={() => setForm({ ...form, packages: form.packages.filter((_, idx) => idx !== i) })}>
+            <button type="button" aria-label="Remove package" className="col-span-2 lg:col-span-1 max-lg:order-2 flex h-10 items-center justify-center text-ink-soft hover:text-bad cursor-pointer" onClick={() => setForm({ ...form, packages: form.packages.filter((_, idx) => idx !== i) })}>
               <XMarkIcon className="w-5 h-5" />
             </button>
             {unpayable(p.currency) && (
-              <div className="col-span-12 notice-warn text-xs py-1">
+              <div className="col-span-12 max-lg:order-3 notice-warn text-xs py-1">
                 No online payment method accepts {p.currency} on this installation
               </div>
             )}
@@ -189,7 +192,7 @@ export default function EventForm({ event }) {
         <button type="submit" disabled={saving || uploading} className="btn-primary">
           {uploading ? "Uploading poster..." : saving ? "Saving..." : event ? "Save changes" : form.published ? "Publish event" : "Save draft"}
         </button>
-        <button type="button" className="btn-ghost" onClick={() => router.push(event ? `/organiser/events/${event._id}` : "/organiser")}>
+        <button type="button" className="btn-ghost" onClick={() => router.push(event ? managePath(event) : "/organiser")}>
           Cancel
         </button>
       </div>

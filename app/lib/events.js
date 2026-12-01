@@ -1,3 +1,10 @@
+/** An event's page, and its organiser pages. Both are named by the slug; the id covers an event without one. */
+export const eventPath = (event) => `/events/${event.slug || event._id}`;
+export const managePath = (event) => `/organiser/events/${event.slug || event._id}`;
+
+/** One package's price as text. */
+export const priceText = (pkg) => (pkg.price === 0 ? "Free" : `${pkg.price?.toLocaleString()} ${pkg.currency || "BIF"}`);
+
 /** The lowest package price as text, or null when the event has no priced package. */
 export function fromPrice(event) {
   const prices = (event.packages || []).map((p) => p.price).filter((p) => typeof p === "number");

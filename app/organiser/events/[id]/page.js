@@ -17,7 +17,7 @@ import Loader from "@/app/components/Loader";
 import { api } from "@/app/lib/api";
 import OrganiserTools from "@/app/components/OrganiserTools";
 import Message from "@/app/components/Message";
-import { ticketStatus } from "@/app/lib/events";
+import { eventPath, ticketStatus } from "@/app/lib/events";
 import { eventTime, formatDateTime } from "@/app/lib/format";
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
@@ -111,7 +111,7 @@ export default function EventDashboard() {
             Edit
           </Link>
           {event.published !== false && (
-            <Link href={`/events/${id}`} className="btn-ghost btn-sm">
+            <Link href={eventPath(event)} className="btn-ghost btn-sm">
               Public page
             </Link>
           )}

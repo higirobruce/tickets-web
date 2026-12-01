@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { getSession } from "../lib/session";
 import Loader from "../components/Loader";
 import EventCard from "../components/EventCard";
+import { eventPath, managePath } from "../lib/events";
 
 export default function MyEvents() {
   const [events, setEvents] = useState(null);
@@ -45,11 +46,11 @@ export default function MyEvents() {
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {events.map((event) => (
             <div key={event._id} className="flex flex-col gap-3 min-w-0">
-              <EventCard event={event} href={`/organiser/events/${event._id}`} manage />
+              <EventCard event={event} href={managePath(event)} manage />
               <div className="flex flex-wrap gap-2">
-                <Link href={`/organiser/events/${event._id}`} className="btn-secondary btn-sm">Dashboard</Link>
-                <Link href={`/organiser/events/${event._id}/edit`} className="btn-ghost btn-sm">Edit</Link>
-                {event.published !== false && <Link href={`/events/${event._id}`} className="btn-ghost btn-sm">Public page</Link>}
+                <Link href={managePath(event)} className="btn-secondary btn-sm">Dashboard</Link>
+                <Link href={`${managePath(event)}/edit`} className="btn-ghost btn-sm">Edit</Link>
+                {event.published !== false && <Link href={eventPath(event)} className="btn-ghost btn-sm">Public page</Link>}
               </div>
             </div>
           ))}

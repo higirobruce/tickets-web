@@ -2,7 +2,7 @@ import Link from "next/link";
 import { MapPinIcon } from "@heroicons/react/24/outline";
 import PosterImage from "./PosterImage";
 import { eventTime } from "../lib/format";
-import { fromPrice, saleState } from "../lib/events";
+import { eventPath, priceText, saleState } from "../lib/events";
 
 /** The one badge worth showing on a poster, most important first. */
 function badge(event, state, manage) {
@@ -27,8 +27,8 @@ const CLOSED = { past: "Ended", cancelled: "Cancelled", "sold-out": "Sold out" }
 export default function EventCard({ event, href, manage = false }) {
   const date = eventTime(event.date);
   const state = saleState(event);
-  const price = fromPrice(event);
-  const target = href || `/events/${event._id}`;
+  const packages = event.packages || [];
+  const target = href || eventPath(event);
   const label = badge(event, state, manage);
 
   return (
@@ -52,25 +52,28 @@ export default function EventCard({ event, href, manage = false }) {
             <span className="truncate">{event.location}</span>
           </div>
         </div>
-        <div className="flex items-center justify-between gap-3">
-          <div className="text-sm">
-            {price ? (
-              <>
-                <span className="text-ink-soft">from </span>
-                <span className="font-semibold">{price}</span>
-              </>
-            ) : (
-              <span className="text-ink-soft">No online tickets</span>
-            )}
-          </div>
-          {!manage && (CLOSED[state] ? (
-            <span className="btn-off">{CLOSED[state]}</span>
-          ) : state === "no-tickets" ? (
-            <Link href={target} className="btn-ghost btn-sm">Details</Link>
-          ) : (
-            <Link href={target} className="btn-primary btn-sm">Buy ticket</Link>
-          ))}
-        </div>
+        {packages.length > 0 ? (
+          <ul className="border-t border-mist text-sm">
+            {packages.map((p) => (
+              <li key={p._id || p.title} className="flex items-baseline justify-between gap-3 border-b border-mist py-1.5">
+                <span className={`min-w-0 break-words ${p.soldOut ? "text-ink-soft line-through" : ""}`}>{p.title}</span>
+                <span className="shrink-0 whitespace-nowrap">
+                  {p.soldOut && <span className="mr-2 text-xs text-ink-soft">Sold out</span>}
+                  <span className={`font-semibold tabular-nums ${p.soldOut ? "text-ink-soft line-through" : ""}`}>{priceText(p)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-ink-soft">No online tickets</p>
+        )}
+        {!manage && (CLOSED[state] ? (
+          <span className="btn-off self-end">{CLOSED[state]}</span>
+        ) : state === "no-tickets" ? (
+          <Link href={target} className="btn-ghost btn-sm self-end">Details</Link>
+        ) : (
+          <Link href={target} className="btn-primary w-full">Buy ticket</Link>
+        ))}
       </div>
     </article>
   );

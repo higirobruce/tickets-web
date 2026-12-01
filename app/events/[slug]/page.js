@@ -1,21 +1,21 @@
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import EventHero from "@/app/components/EventHero";
 import PurchasePanel from "@/app/components/PurchasePanel";
 import PaymentMethods from "@/app/components/PaymentMethods";
-import { fromPrice } from "@/app/lib/events";
+import { eventPath, fromPrice } from "@/app/lib/events";
 import { formatDateTime } from "@/app/lib/format";
 import { fetchPublic } from "@/app/lib/server-api";
 
 export const dynamic = "force-dynamic";
 
-async function loadEvent(id) {
-  if (!/^[0-9a-f]{24}$/.test(id)) return null;
-  return fetchPublic(`/events/${id}`);
+async function loadEvent(slug) {
+  if (!/^[a-z0-9-]+$/i.test(slug)) return null;
+  return fetchPublic(`/events/${slug}`);
 }
 
 export async function generateMetadata({ params }) {
-  const { id } = await params;
-  const event = await loadEvent(id);
+  const { slug } = await params;
+  const event = await loadEvent(slug);
   if (!event) return { title: "Event not found" };
   const when = formatDateTime(event.date);
   const description = `${when} at ${event.location}. ${fromPrice(event) ? `Tickets from ${fromPrice(event)}.` : ""} Pay by mobile money on TikEventz.`;
@@ -28,9 +28,11 @@ export async function generateMetadata({ params }) {
 }
 
 export default async function EventPage({ params }) {
-  const { id } = await params;
-  const event = await loadEvent(id);
+  const { slug } = await params;
+  const event = await loadEvent(slug);
   if (!event) notFound();
+  // Links shared with the database id, or typed in other capitals, move to the event's one address.
+  if (event.slug && event.slug !== slug) permanentRedirect(eventPath(event));
 
   return (
     <main className="page py-6 space-y-8">

@@ -6,6 +6,7 @@ import { getSession } from "@/app/lib/session";
 import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
 import { eventTime, formatDateTime } from "@/app/lib/format";
+import { eventPath, managePath, saleState } from "@/app/lib/events";
 
 function Tile({ label, value }) {
   return (
@@ -26,9 +27,14 @@ export default function Platform() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [user, setUser] = useState(null);
+  const [onSale, setOnSale] = useState(null);
 
   function load() {
     api.get("/admin/overview").then(setData).catch((err) => setError(`${err.message || err}`));
+    // What the public can buy from right now; the rest of the page does not depend on it.
+    api.get("/events", { auth: false })
+      .then((events) => setOnSale(events.filter((e) => saleState(e) === "on-sale").length))
+      .catch(() => setOnSale(null));
   }
   useEffect(() => {
     setUser(getSession()?.user || null);
@@ -62,9 +68,10 @@ export default function Platform() {
         <h1 className="page-title">Platform overview</h1>
         <Link href="/organiser" className="btn-ghost btn-sm">All events</Link>
       </div>
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Tile label="Organisers" value={totals.organisers} />
         <Tile label="Events" value={totals.events} />
+        <Tile label="On sale now" value={onSale ?? "—"} />
         <Tile label="Tickets" value={totals.tickets.toLocaleString()} />
         <Tile label="Paid" value={totals.paid.toLocaleString()} />
         {(totals.revenue || []).length === 0 ? (
@@ -112,12 +119,12 @@ export default function Platform() {
           {recentEvents.map((e) => (
             <div key={e._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
               <div>
-                <Link href={`/organiser/events/${e._id}`} className="font-medium hover:text-brand">{e.title}</Link>
+                <Link href={managePath(e)} className="font-medium hover:text-brand">{e.title}</Link>
                 <div className="text-ink-soft">{formatDateTime(e.date)} · {e.location} · {e.owner?.organisation || e.owner?.email || "no owner"}</div>
               </div>
               <div className="flex items-center gap-2">
                 {e.published === false && <span className="chip-warn">Draft</span>}
-                {e.published !== false && <Link href={`/events/${e._id}`} className="btn-ghost btn-sm">Public page</Link>}
+                {e.published !== false && <Link href={eventPath(e)} className="btn-ghost btn-sm">Public page</Link>}
               </div>
             </div>
           ))}

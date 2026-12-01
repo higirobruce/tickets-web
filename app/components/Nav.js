@@ -5,8 +5,35 @@ import { useEffect, useState } from "react";
 import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import { clearSession, getSession, onSessionChange } from "../lib/session";
 import Logo from "./Logo";
+import AccountMenu, { AccountSection } from "./AccountMenu";
 
-/** Site navigation: brand, event link, and session-aware actions, with a disclosure menu on phones. */
+/**
+ * Each account sees what is its own. Visitors and the platform admin get the public list of events;
+ * organisers get only their events, and gate staff only the scanner.
+ */
+function linksFor(user) {
+  const events = { href: "/#events", label: "Events", button: true };
+  if (!user) return [events, { href: "/admin", label: "Log in" }, { href: "/signup", label: "Sell tickets" }];
+  const scan = { href: "/scan", label: "Scan" };
+  if (user.role === "staff") return [scan];
+  if (user.role !== "admin") return [{ href: "/organiser", label: "My events" }, scan];
+  return [
+    events,
+    { href: "/organiser", label: "All events" },
+    { href: "/admin/platform", label: "Platform" },
+    { href: "/admin/payments", label: "Payments" },
+    scan,
+  ];
+}
+
+/** The width each set of links needs for one row; narrower screens get the disclosure menu. */
+function layoutFor(user) {
+  if (!user) return { row: "hidden sm:flex", toggle: "sm:hidden" };
+  if (user.role !== "admin") return { row: "hidden md:flex", toggle: "md:hidden" };
+  return { row: "hidden lg:flex", toggle: "lg:hidden" };
+}
+
+/** Site navigation: brand, the account's links and menu, with a disclosure menu on narrow screens. */
 export default function Nav() {
   const [user, setUser] = useState(null);
   const [open, setOpen] = useState(false);
@@ -21,21 +48,8 @@ export default function Nav() {
 
   useEffect(() => setOpen(false), [pathname]);
 
-  const links = user
-    ? [
-        { href: "/#events", label: "Events", button: true },
-        ...(user.role !== "staff" ? [{ href: "/organiser", label: "My events" }] : []),
-        ...(user.role === "admin" ? [
-              { href: "/admin/platform", label: "Platform" },
-              { href: "/admin/payments", label: "Payments" },
-            ] : []),
-        { href: "/scan", label: "Scan" },
-      ]
-    : [
-        { href: "/#events", label: "Events", button: true },
-        { href: "/admin", label: "Log in" },
-        { href: "/signup", label: "Sell tickets" },
-      ];
+  const links = linksFor(user);
+  const layout = layoutFor(user);
 
   function logout() {
     clearSession();
@@ -56,17 +70,12 @@ export default function Nav() {
           onClick={() => setOpen(false)} // a link to a section of this page does not change the path
           aria-current={current(l.href) ? "page" : undefined}
           className={l.button
-            ? "btn-primary self-start sm:self-auto"
+            ? "btn-primary"
             : "text-sm font-medium py-1 hover:text-brand aria-[current=page]:text-brand"}
         >
           {l.label}
         </Link>
       ))}
-      {user && (
-        <button type="button" onClick={logout} className="btn-ghost btn-sm self-start sm:self-auto">
-          Log out
-        </button>
-      )}
     </>
   );
 
@@ -76,10 +85,13 @@ export default function Nav() {
         <Link href="/" aria-label="TikEventz home">
           <Logo />
         </Link>
-        <nav aria-label="Main" className="hidden sm:flex items-center gap-7">{items}</nav>
+        <nav aria-label="Main" className={`${layout.row} items-center gap-7`}>
+          {items}
+          {user && <AccountMenu user={user} onLogout={logout} />}
+        </nav>
         <button
           type="button"
-          className="sm:hidden p-2 -mr-2"
+          className={`${layout.toggle} p-2 -mr-2`}
           aria-expanded={open}
           aria-label={open ? "Close menu" : "Open menu"}
           onClick={() => setOpen(!open)}
@@ -88,8 +100,11 @@ export default function Nav() {
         </button>
       </div>
       {open && (
-        <nav aria-label="Main" className="sm:hidden border-t border-mist">
-          <div className="page py-4 flex flex-col gap-3">{items}</div>
+        <nav aria-label="Main" className={`${layout.toggle} border-t border-mist`}>
+          <div className="page py-4 flex flex-col items-start gap-3">
+            {items}
+            {user && <AccountSection user={user} onLogout={logout} onChoose={() => setOpen(false)} />}
+          </div>
         </nav>
       )}
     </header>

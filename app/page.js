@@ -5,7 +5,7 @@ import Reveal from "./components/Reveal";
 import ScrollToHash from "./components/ScrollToHash";
 import { fetchPublic } from "./lib/server-api";
 import { eventTime } from "./lib/format";
-import { saleState } from "./lib/events";
+import { eventPath, saleState } from "./lib/events";
 
 export const dynamic = "force-dynamic";
 
@@ -43,9 +43,9 @@ export default async function Home() {
             </div>
           </div>
           {next && (
-            <Reveal delay={150}>
-              <Link href={`/events/${next._id}`} className="float group block overflow-hidden rounded-[var(--radius-card)] bg-night text-white">
-                <div className="drift shine relative aspect-[4/3] overflow-hidden">
+            <Reveal delay={150} className={saleState(next) === "on-sale" ? "hop" : ""}>
+              <Link href={eventPath(next)} className="group block overflow-hidden rounded-[var(--radius-card)] bg-night text-white">
+                <div className="relative aspect-[4/3] overflow-hidden">
                   <PosterImage src={next.imageUrl} priority sizes="(min-width: 1024px) 45vw, 100vw" />
                 </div>
                 <div className="p-5 space-y-1">
@@ -62,10 +62,7 @@ export default async function Home() {
       <div className="page py-12 space-y-14">
         <section id="events" className="scroll-mt-24 space-y-6">
           <ScrollToHash id="events" />
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="section-title">Upcoming events</h2>
-            <span className="text-sm text-ink-soft whitespace-nowrap">{onSale.length} on sale</span>
-          </div>
+          <h2 className="section-title">Upcoming events</h2>
           {upcoming.length === 0 && (
             <div className="card p-10 text-center text-ink-soft">
               Nothing on sale right now. Organising something?{" "}
@@ -75,7 +72,7 @@ export default async function Home() {
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {upcoming.map((event, i) => (
               // A row arrives one card after another.
-              <Reveal key={event._id} delay={(i % 3) * 140} className={`live-card grid ${saleState(event) === "on-sale" ? "on-sale" : ""}`}>
+              <Reveal key={event._id} delay={(i % 3) * 140} className={`live-card grid ${saleState(event) === "on-sale" ? "hop" : ""}`}>
                 <EventCard event={event} />
               </Reveal>
             ))}

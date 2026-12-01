@@ -8,7 +8,7 @@ import { CheckBadgeIcon, QrCodeIcon } from "@heroicons/react/24/outline";
 import Admin from "@/app/admin/page";
 import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
-import { ticketStatus } from "@/app/lib/events";
+import { eventPath, ticketStatus } from "@/app/lib/events";
 import { eventTime, formatDateTime } from "@/app/lib/format";
 import { getSession, readError } from "@/app/lib/session";
 
@@ -173,7 +173,7 @@ export default function TicketView({ id, fetchTicket = getTicketDetails }) {
 
             {event && (
               <div className="text-center">
-                <Link href={`/events/${event._id}`} className="text-sm link">Event page</Link>
+                <Link href={eventPath(event)} className="text-sm link">Event page</Link>
               </div>
             )}
           </>
