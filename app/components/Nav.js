@@ -23,7 +23,7 @@ export default function Nav() {
 
   const links = user
     ? [
-        { href: "/#events", label: "Events" },
+        { href: "/#events", label: "Events", button: true },
         ...(user.role !== "staff" ? [{ href: "/organiser", label: "My events" }] : []),
         ...(user.role === "admin" ? [
               { href: "/admin/platform", label: "Platform" },
@@ -32,8 +32,9 @@ export default function Nav() {
         { href: "/scan", label: "Scan" },
       ]
     : [
-        { href: "/#events", label: "Events" },
+        { href: "/#events", label: "Events", button: true },
         { href: "/admin", label: "Log in" },
+        { href: "/signup", label: "Sell tickets" },
       ];
 
   function logout() {
@@ -54,17 +55,17 @@ export default function Nav() {
           href={l.href}
           onClick={() => setOpen(false)} // a link to a section of this page does not change the path
           aria-current={current(l.href) ? "page" : undefined}
-          className="text-sm font-medium py-1 hover:text-brand aria-[current=page]:text-brand"
+          className={l.button
+            ? "btn-primary self-start sm:self-auto"
+            : "text-sm font-medium py-1 hover:text-brand aria-[current=page]:text-brand"}
         >
           {l.label}
         </Link>
       ))}
-      {user ? (
+      {user && (
         <button type="button" onClick={logout} className="btn-ghost btn-sm self-start sm:self-auto">
           Log out
         </button>
-      ) : (
-        <Link href="/signup" className="btn-primary self-start sm:self-auto">Sell tickets</Link>
       )}
     </>
   );
