@@ -17,8 +17,9 @@ import Loader from "@/app/components/Loader";
 import { api } from "@/app/lib/api";
 import OrganiserTools from "@/app/components/OrganiserTools";
 import Message from "@/app/components/Message";
+import EventControls from "@/app/components/EventControls";
 import { eventPath, managePath, ticketStatus } from "@/app/lib/events";
-import { eventTime, formatDateTime } from "@/app/lib/format";
+import { eventTime } from "@/app/lib/format";
 import { ticketPath, ticketRef } from "@/app/lib/tickets";
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
@@ -107,7 +108,7 @@ export default function EventDashboard() {
           </Link>
           <h1 className="page-title">{event.title}</h1>
           <div className="text-sm text-ink-soft">
-            {formatDateTime(event.date)} · {event.location} · {event.artist}
+            {event.location} · {event.artist}
           </div>
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
@@ -128,6 +129,8 @@ export default function EventDashboard() {
       {event.offSale && (
         <div className="notice-warn">The organiser of this event is not active, so it is off sale and off the public site. Tickets already sold stay valid.</div>
       )}
+
+      <EventControls event={event} onChanged={load} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Tile label="Tickets issued" value={totals.tickets.toLocaleString()} hint={`${totals.paid.toLocaleString()} paid online`} />

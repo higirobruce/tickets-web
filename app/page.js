@@ -5,17 +5,20 @@ import Reveal from "./components/Reveal";
 import ScrollToHash from "./components/ScrollToHash";
 import { fetchPublic } from "./lib/server-api";
 import { eventTime } from "./lib/format";
-import { eventPath, saleState } from "./lib/events";
+import { endOf, eventPath, eventState, isOver, saleState } from "./lib/events";
 
 export const dynamic = "force-dynamic";
+
+const stale = (event) => endOf(event) <= new Date();
 
 export default async function Home() {
   const events = (await fetchPublic("/events")) || [];
   const upcoming = events
-    .filter((e) => saleState(e) !== "past")
-    .sort((a, b) => new Date(a.date) - new Date(b.date));
+    .filter((e) => !isOver(e))
+    // A postponed event whose old date has passed waits at the end for its new one.
+    .sort((a, b) => stale(a) - stale(b) || new Date(a.date) - new Date(b.date));
   const past = events
-    .filter((e) => saleState(e) === "past")
+    .filter(isOver)
     .sort((a, b) => new Date(b.date) - new Date(a.date))
     .slice(0, 6);
   const onSale = upcoming.filter((e) => saleState(e) === "on-sale");
@@ -49,7 +52,7 @@ export default async function Home() {
                   <PosterImage src={next.imageUrl} priority sizes="(min-width: 1024px) 45vw, 100vw" />
                 </div>
                 <div className="p-5 space-y-1">
-                  <span className="chip bg-gold text-night">Next up · {eventTime(next.date).format("ddd D MMM")}</span>
+                  <span className="chip bg-gold text-night">{eventState(next) === "ongoing" ? "Happening now" : `Next up · ${eventTime(next.date).format("ddd D MMM")}`}</span>
                   <div className="font-display font-medium text-2xl line-clamp-2 group-hover:underline underline-offset-4">{next.title}</div>
                   <div className="text-sm text-white/85 truncate">{next.location}</div>
                 </div>

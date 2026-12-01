@@ -160,7 +160,8 @@ test("a new organiser waits for activation, creates an event, and loses access w
   await page.getByLabel("Event title").fill(`UI Event ${suffix}`);
   await page.getByLabel("Artist or headline act").fill("Someone");
   await page.getByLabel("Venue").fill("Gitega");
-  await page.getByLabel("Date and time").fill("2030-05-01T18:00");
+  await page.getByLabel("Start date and time").fill("2030-05-01T18:00");
+  await page.getByLabel("End date and time").fill("2030-05-01T23:00");
   await page.getByLabel("Upload poster").setInputFiles({ name: "poster.png", mimeType: "image/png", buffer: Buffer.from(TINY_PNG, "base64") });
   const preview = page.getByRole("img", { name: "Poster preview" });
   await expect(preview).toHaveAttribute("src", new RegExp(`^${API}/uploads/posters/.+\\.jpg$`));

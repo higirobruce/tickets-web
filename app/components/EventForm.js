@@ -4,14 +4,17 @@ import { useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { API_URL, api } from "@/app/lib/api";
 import PosterUpload from "./PosterUpload";
-import { managePath } from "@/app/lib/events";
+import { endOf, managePath } from "@/app/lib/events";
 import useProviders from "@/app/hooks/useProviders";
 import { eventTime, fromDateInput, toDateInput } from "@/app/lib/format";
 
-const STATUSES = ["upcoming", "pending", "ongoing", "postponed", "cancelled", "expired"];
 /** The currencies a ticket can be priced in, each with the country and dialling code shown beside it. */
 const CURRENCIES = { BIF: "Burundi +257", USD: "USA +1", EUR: "Europe" };
 const emptyPackage = () => ({ title: "", price: "", currency: "BIF", capacity: "", soldOut: false });
+
+/** A typed date and time as plain clock arithmetic, free of time zones. */
+const clock = (input) => Date.parse(`${input}Z`);
+const asInput = (time) => new Date(time).toISOString().slice(0, 16);
 
 /** Create or edit an event. Pass `event` to edit. */
 export default function EventForm({ event }) {
@@ -23,7 +26,7 @@ export default function EventForm({ event }) {
     imageUrl: event?.imageUrl || "",
     description: event?.description || "",
     date: event?.date ? toDateInput(event.date) : "",
-    status: event?.status || "upcoming",
+    endDate: event?.date ? toDateInput(endOf(event)) : "",
     published: event ? event.published !== false : true,
     packages: event?.packages?.length
       ? event.packages.map((p) => ({ ...emptyPackage(), ...p, price: String(p.price ?? ""), capacity: p.capacity ?? "" }))
@@ -40,6 +43,12 @@ export default function EventForm({ event }) {
     !providers.some((pr) => !pr.currencies?.length || pr.currencies.includes(currency));
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  // Moving the start takes the end along, so the event keeps its length, as in a calendar.
+  const setStart = (e) => {
+    const date = e.target.value;
+    const move = date && form.date && form.endDate;
+    setForm({ ...form, date, endDate: move ? asInput(clock(form.endDate) + clock(date) - clock(form.date)) : form.endDate });
+  };
   const setPackage = (i, key, value) =>
     setForm({ ...form, packages: form.packages.map((p, idx) => (idx === i ? { ...p, [key]: value } : p)) });
 
@@ -47,8 +56,16 @@ export default function EventForm({ event }) {
     e.preventDefault();
     setError(null);
     if (uploading) return;
-    if (!form.title || !form.artist || !form.location || !form.date || !form.imageUrl) {
-      setError("Title, artist, date, location and a poster are all required.");
+    if (!form.title || !form.artist || !form.location || !form.date || !form.endDate || !form.imageUrl) {
+      setError("Title, artist, location, start and end time, and a poster are all required.");
+      return;
+    }
+    if (clock(form.endDate) <= clock(form.date)) {
+      setError("The event must end after it starts.");
+      return;
+    }
+    if (!event && new Date(fromDateInput(form.endDate)) <= new Date()) {
+      setError("This event would already be over. Check its dates.");
       return;
     }
     if (!/^https:\/\//.test(form.imageUrl) && !form.imageUrl.startsWith(`${API_URL}/uploads/`)) {
@@ -76,7 +93,7 @@ export default function EventForm({ event }) {
       imageUrl: form.imageUrl,
       description: form.description,
       date: fromDateInput(form.date),
-      status: form.status,
+      endDate: fromDateInput(form.endDate),
       published: form.published,
       packages,
     };
@@ -106,15 +123,14 @@ export default function EventForm({ event }) {
           <input id="location" className="input" value={form.location} onChange={set("location")} />
         </div>
         <div>
-          <label htmlFor="date" className="label">Date and time</label>
-          <input id="date" type="datetime-local" className="input" value={form.date} onChange={set("date")} aria-describedby="date-zone" />
+          <label htmlFor="date" className="label">Start date and time</label>
+          <input id="date" type="datetime-local" className="input" value={form.date} onChange={setStart} aria-describedby="date-zone" />
           <p id="date-zone" className="mt-1 text-xs text-ink-soft">Time zone: UTC{eventTime(new Date()).format("Z")}</p>
         </div>
         <div>
-          <label htmlFor="status" className="label">Status</label>
-          <select id="status" className="input capitalize" value={form.status} onChange={set("status")}>
-            {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          <label htmlFor="endDate" className="label">End date and time</label>
+          <input id="endDate" type="datetime-local" className="input" value={form.endDate} onChange={set("endDate")} aria-describedby="end-note" />
+          <p id="end-note" className="mt-1 text-xs text-ink-soft">Ticket sales close at this time.</p>
         </div>
         <div className="sm:col-span-2">
           {/* The upload finishes later, so it must not overwrite what was typed meanwhile. */}

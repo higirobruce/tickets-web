@@ -2,8 +2,8 @@ import { notFound, permanentRedirect } from "next/navigation";
 import EventHero from "@/app/components/EventHero";
 import PurchasePanel from "@/app/components/PurchasePanel";
 import PaymentMethods from "@/app/components/PaymentMethods";
-import { eventPath, fromPrice } from "@/app/lib/events";
-import { formatDateTime } from "@/app/lib/format";
+import { endOf, eventPath, fromPrice } from "@/app/lib/events";
+import { formatDateTime, formatRange } from "@/app/lib/format";
 import { fetchPublic } from "@/app/lib/server-api";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +48,7 @@ export default async function EventPage({ params }) {
             </p>
           )}
           <dl className="grid sm:grid-cols-3 gap-3 text-sm">
-            <div className="card p-4"><dt className="text-ink-soft">Date and time</dt><dd className="font-medium">{formatDateTime(event.date)}</dd></div>
+            <div className="card p-4"><dt className="text-ink-soft">Date and time</dt><dd className="font-medium">{formatRange(event.date, endOf(event))}</dd></div>
             <div className="card p-4"><dt className="text-ink-soft">Venue</dt><dd className="font-medium">{event.location}</dd></div>
             <div className="card p-4"><dt className="text-ink-soft">Payment</dt><dd className="font-medium"><PaymentMethods /></dd></div>
           </dl>

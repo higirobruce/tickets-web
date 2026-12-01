@@ -14,13 +14,40 @@ export function fromPrice(event) {
   return `${min.toLocaleString()} ${currency}`;
 }
 
+/** How long an event saved without an end time is taken to last. The API uses the same. */
+const DEFAULT_LENGTH = 6 * 60 * 60 * 1000;
+export const endOf = (event) => new Date(event.endDate || new Date(event.date).getTime() + DEFAULT_LENGTH);
+
+/**
+ * An event follows its dates: "upcoming", "ongoing", then "ended". Only "postponed" and "cancelled"
+ * are said by a person; any other stored status is ignored.
+ */
+export function eventState(event, now = new Date()) {
+  if (event.status === "cancelled") return "cancelled";
+  if (event.status === "postponed") return "postponed";
+  if (now >= endOf(event)) return "ended";
+  return now >= new Date(event.date) ? "ongoing" : "upcoming";
+}
+
+export const EVENT_STATES = {
+  upcoming: { label: "Upcoming", chip: "chip-ok" },
+  ongoing: { label: "Ongoing", chip: "chip-warn" },
+  ended: { label: "Ended", chip: "chip-muted" },
+  postponed: { label: "Postponed", chip: "chip-warn" },
+  cancelled: { label: "Cancelled", chip: "chip-bad" },
+};
+
+/** Behind us: its end has passed. A postponed event is still waiting for its new date. */
+export const isOver = (event) => event.status !== "postponed" && endOf(event) <= new Date();
+
 /**
  * Whether tickets can be bought, mirroring what the backend accepts:
- * "past" | "cancelled" | "no-tickets" | "sold-out" | "on-sale".
+ * "past" | "cancelled" | "postponed" | "no-tickets" | "sold-out" | "on-sale".
  */
 export function saleState(event) {
-  if (new Date(event.date) < new Date()) return "past";
-  if (event.status === "cancelled") return "cancelled";
+  const state = eventState(event);
+  if (state === "ended") return "past";
+  if (state === "cancelled" || state === "postponed") return state;
   const packages = event.packages || [];
   if (packages.length === 0) return "no-tickets";
   if (packages.every((p) => p.soldOut)) return "sold-out";

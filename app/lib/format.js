@@ -16,6 +16,12 @@ export const eventTime = (value) => dayjs(value).tz(EVENT_TIMEZONE);
 /** "Sun 25 Oct 2026, 17:00" */
 export const formatDateTime = (value) => eventTime(value).format("ddd D MMM YYYY, HH:mm");
 
+/** "Wed 2 Dec 2026, 16:00 to 23:00", with the day repeated when it ends on another one. */
+export function formatRange(start, end) {
+  const sameDay = eventTime(start).isSame(eventTime(end), "day");
+  return `${formatDateTime(start)} to ${sameDay ? eventTime(end).format("HH:mm") : formatDateTime(end)}`;
+}
+
 /** The value a datetime-local field shows for a stored date. */
 export const toDateInput = (value) => eventTime(value).format("YYYY-MM-DDTHH:mm");
 

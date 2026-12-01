@@ -2,15 +2,16 @@ import Link from "next/link";
 import { MapPinIcon } from "@heroicons/react/24/outline";
 import PosterImage from "./PosterImage";
 import { eventTime } from "../lib/format";
-import { eventPath, priceText, saleState } from "../lib/events";
+import { eventPath, eventState, priceText, saleState } from "../lib/events";
 
 /** The one badge worth showing on a poster, most important first. */
 function badge(event, state, manage) {
   if (manage && event.published === false) return { chip: "chip-warn", text: "Draft" };
   if (state === "past") return { chip: "chip-muted", text: "Past event" };
   if (state === "cancelled") return { chip: "chip-bad", text: "Cancelled" };
-  if (event.status === "postponed") return { chip: "chip-warn", text: "Postponed" };
+  if (state === "postponed") return { chip: "chip-warn", text: "Postponed" };
   if (state === "sold-out") return { chip: "chip-muted", text: "Sold out" };
+  if (eventState(event) === "ongoing") return { chip: "chip-warn", text: "Ongoing" };
   const packages = event.packages || [];
   const remaining = packages.reduce((sum, p) => (typeof p.remaining === "number" ? sum + p.remaining : sum), 0);
   // Only when every package is capped does the sum say how many seats are left.
@@ -18,7 +19,7 @@ function badge(event, state, manage) {
   return capped && remaining <= 20 ? { chip: "chip-warn", text: `${remaining} left` } : null;
 }
 
-const CLOSED = { past: "Ended", cancelled: "Cancelled", "sold-out": "Sold out" };
+const CLOSED = { past: "Ended", cancelled: "Cancelled", postponed: "Postponed", "sold-out": "Sold out" };
 
 /**
  * Poster-first event card. The date is set as a stamp so a list reads like a calendar.

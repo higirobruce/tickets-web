@@ -33,7 +33,7 @@ function ProviderLogo({ id }) {
 export default function PurchasePanel({ event }) {
   const packages = event.packages || [];
   const state = saleState(event);
-  const closed = state === "past" || state === "cancelled"; // the backend refuses these
+  const closed = state === "past" || state === "cancelled" || state === "postponed"; // the backend refuses these
   const buyable = closed ? [] : packages.filter((p) => !p.soldOut);
   // With one ticket on sale there is nothing to choose, so the payment form is there straight away.
   const [selected, setSelected] = useState(() => (buyable.length === 1 ? buyable[0] : null));
@@ -139,8 +139,8 @@ export default function PurchasePanel({ event }) {
         {state === "cancelled" && <div className="notice-bad">This event has been cancelled. Tickets are not on sale.</div>}
         {state === "sold-out" && <div className="notice-warn">All tickets for this event are sold out.</div>}
         {state === "no-tickets" && <p className="text-sm text-ink-soft">Tickets for this event are not sold online.</p>}
-        {!closed && event.status === "postponed" && (
-          <div className="notice-warn">This event has been postponed. Check the date before you buy.</div>
+        {state === "postponed" && (
+          <div className="notice-warn">This event has been postponed. Tickets are not on sale until a new date is set.</div>
         )}
         {!selected && buyable.length > 1 && <p className="text-sm text-ink-soft">Choose a ticket to continue.</p>}
         <div className="grid gap-2" role="radiogroup" aria-label="Ticket package">
