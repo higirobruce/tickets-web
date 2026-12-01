@@ -1,16 +1,17 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import dayjs from "dayjs";
 import { api } from "@/app/lib/api";
 import { getSession } from "@/app/lib/session";
 import Loader from "@/app/components/Loader";
+import Message from "@/app/components/Message";
+import { eventTime, formatDateTime } from "@/app/lib/format";
 
 function Tile({ label, value }) {
   return (
     <div className="card p-5 flex flex-col">
       <div className="text-sm text-ink-soft">{label}</div>
-      <div className="font-display font-black text-3xl tabular-nums">{value}</div>
+      <div className="font-display font-semibold text-2xl lg:text-3xl tabular-nums break-words">{value}</div>
     </div>
   );
 }
@@ -34,9 +35,10 @@ export default function Platform() {
     load();
   }, []);
 
-  async function setRole(id, role) {
+  async function setRole(account, role) {
+    if (!window.confirm(`Change ${account.email} from ${account.role} to ${role}?`)) return;
     try {
-      await api.put(`/admin/users/${id}`, { role });
+      await api.put(`/admin/users/${account._id}`, { role });
       load();
     } catch (err) {
       setError(`${err.message || err}`);
@@ -44,7 +46,11 @@ export default function Platform() {
   }
 
   if (user && user.role !== "admin") {
-    return <main className="page py-10"><div className="notice-warn max-w-md">This page is for platform admins.</div></main>;
+    return (
+      <Message title="Admins only" text="This page is for platform admins.">
+        <Link href="/organiser" className="btn-primary">My events</Link>
+      </Message>
+    );
   }
   if (error) return <main className="page py-10"><div className="notice-bad max-w-md">{error}</div></main>;
   if (!data) return <main className="page py-10"><Loader /></main>;
@@ -53,10 +59,10 @@ export default function Platform() {
   return (
     <main className="page py-8 space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display font-bold text-3xl">Platform overview</h1>
+        <h1 className="page-title">Platform overview</h1>
         <Link href="/organiser" className="btn-ghost btn-sm">All events</Link>
       </div>
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         <Tile label="Organisers" value={totals.organisers} />
         <Tile label="Events" value={totals.events} />
         <Tile label="Tickets" value={totals.tickets.toLocaleString()} />
@@ -72,46 +78,46 @@ export default function Platform() {
       </div>
 
       <section className="space-y-3">
-        <h2 className="font-display font-bold text-xl">Organisers</h2>
+        <h2 className="section-title">Organisers</h2>
         <div className="card overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-xs text-ink-soft text-left">
-              <tr><th className="px-4 py-2">Organisation</th><th className="px-4 py-2">Contact</th><th className="px-4 py-2 text-right">Events</th><th className="px-4 py-2 text-right">Tickets</th><th className="px-4 py-2 text-right">Revenue</th><th className="px-4 py-2">Joined</th><th className="px-4 py-2">Role</th></tr>
+          <table className="data-table">
+            <thead>
+              <tr><th>Organisation</th><th>Contact</th><th className="num">Events</th><th className="num">Tickets</th><th className="num">Revenue</th><th>Joined</th><th>Role</th></tr>
             </thead>
             <tbody>
               {organisers.map((o) => (
-                <tr key={o._id} className="border-t border-mist">
-                  <td className="px-4 py-2 font-semibold">{o.organisation || "—"}</td>
-                  <td className="px-4 py-2 text-ink-soft">{o.firstName} {o.lastName}<br />{o.email}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{o.events}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{o.tickets}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{revenueText(o.revenue)}</td>
-                  <td className="px-4 py-2 text-ink-soft">{dayjs(o.createdAt).format("D MMM YYYY")}</td>
-                  <td className="px-4 py-2">
-                    <select aria-label={`Role for ${o.email}`} className="input py-1" value={o.role} onChange={(e) => setRole(o._id, e.target.value)}>
+                <tr key={o._id}>
+                  <td className="font-medium">{o.organisation || "—"}</td>
+                  <td className="text-ink-soft">{o.firstName} {o.lastName}<br />{o.email}</td>
+                  <td className="num">{o.events}</td>
+                  <td className="num">{o.tickets}</td>
+                  <td className="num">{revenueText(o.revenue)}</td>
+                  <td className="nowrap text-ink-soft">{eventTime(o.createdAt).format("D MMM YYYY")}</td>
+                  <td>
+                    <select aria-label={`Role for ${o.email}`} className="input !w-32 py-1.5" value={o.role} onChange={(e) => setRole(o, e.target.value)}>
                       {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
                     </select>
                   </td>
                 </tr>
               ))}
-              {organisers.length === 0 && <tr><td colSpan="7" className="px-4 py-6 text-ink-soft">No organisers have signed up yet.</td></tr>}
+              {organisers.length === 0 && <tr><td colSpan="7" className="!py-6 text-ink-soft">No organisers have signed up yet.</td></tr>}
             </tbody>
           </table>
         </div>
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-display font-bold text-xl">Recent events</h2>
+        <h2 className="section-title">Recent events</h2>
         <div className="card divide-y divide-mist">
           {recentEvents.map((e) => (
             <div key={e._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
               <div>
-                <Link href={`/organiser/events/${e._id}`} className="font-semibold hover:text-ember">{e.title}</Link>
-                <div className="text-ink-soft">{dayjs(e.date).format("ddd D MMM YYYY, HH:mm")} · {e.location} · {e.owner?.organisation || e.owner?.email || "no owner"}</div>
+                <Link href={`/organiser/events/${e._id}`} className="font-medium hover:text-brand">{e.title}</Link>
+                <div className="text-ink-soft">{formatDateTime(e.date)} · {e.location} · {e.owner?.organisation || e.owner?.email || "no owner"}</div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 {e.published === false && <span className="chip-warn">Draft</span>}
-                <Link href={`/events/${e._id}`} className="btn-ghost btn-sm">Public page</Link>
+                {e.published !== false && <Link href={`/events/${e._id}`} className="btn-ghost btn-sm">Public page</Link>}
               </div>
             </div>
           ))}

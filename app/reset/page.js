@@ -2,6 +2,7 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { API_URL } from "../lib/api";
+import AuthShell from "../components/AuthShell";
 import { homeFor, readError, setSession } from "../lib/session";
 
 function ResetForm() {
@@ -34,7 +35,7 @@ function ResetForm() {
 
   return (
     <form onSubmit={submit} className="card p-6 sm:p-8 space-y-4 w-full max-w-md">
-      <h1 className="font-display font-bold text-2xl">Choose a new password</h1>
+      <h1 className="font-display font-medium text-2xl">Choose a new password</h1>
       {!token && (
         <>
           <div>
@@ -52,17 +53,17 @@ function ResetForm() {
         <input id="password" type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required minLength={6} />
       </div>
       {state.error && <div role="alert" className="notice-bad">{state.error}</div>}
-      <button type="submit" className="btn-primary w-full" disabled={state.busy}>{state.busy ? "Saving..." : "Save and log in"}</button>
+      <button type="submit" className="btn-primary btn-lg w-full" disabled={state.busy}>{state.busy ? "Saving..." : "Save and log in"}</button>
     </form>
   );
 }
 
 export default function Reset() {
   return (
-    <main className="page py-10 flex justify-center">
+    <AuthShell>
       <Suspense>
         <ResetForm />
       </Suspense>
-    </main>
+    </AuthShell>
   );
 }

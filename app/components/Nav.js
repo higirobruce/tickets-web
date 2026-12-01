@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
 import { clearSession, getSession, onSessionChange } from "../lib/session";
+import Logo from "./Logo";
 
 /** Site navigation: brand, event link, and session-aware actions, with a disclosure menu on phones. */
 export default function Nav() {
@@ -22,6 +23,7 @@ export default function Nav() {
 
   const links = user
     ? [
+        { href: "/", label: "Events" },
         ...(user.role !== "staff" ? [{ href: "/organiser", label: "My events" }] : []),
         ...(user.role === "admin" ? [
               { href: "/admin/platform", label: "Platform" },
@@ -30,7 +32,7 @@ export default function Nav() {
         { href: "/scan", label: "Scan" },
       ]
     : [
-        { href: "/signup", label: "Sell tickets" },
+        { href: "/", label: "Events" },
         { href: "/admin", label: "Log in" },
       ];
 
@@ -39,29 +41,37 @@ export default function Nav() {
     router.push("/");
   }
 
+  const current = (href) => (href === "/" || href === "/admin" ? pathname === href : pathname.startsWith(href));
+
   const items = (
     <>
-      <Link href="/" className="text-sm font-medium hover:text-gold">Events</Link>
       {links.map((l) => (
-        <Link key={l.href} href={l.href} className="text-sm font-medium hover:text-gold">
+        <Link
+          key={l.href}
+          href={l.href}
+          aria-current={current(l.href) ? "page" : undefined}
+          className="text-sm font-medium py-1 hover:text-brand aria-[current=page]:text-brand"
+        >
           {l.label}
         </Link>
       ))}
-      {user && (
-        <button type="button" onClick={logout} className="text-sm font-medium text-left hover:text-gold">
+      {user ? (
+        <button type="button" onClick={logout} className="btn-ghost btn-sm self-start sm:self-auto">
           Log out
         </button>
+      ) : (
+        <Link href="/signup" className="btn-primary self-start sm:self-auto">Sell tickets</Link>
       )}
     </>
   );
 
   return (
-    <header className="sticky top-0 z-30 bg-night text-white">
-      <div className="page flex items-center justify-between h-14">
-        <Link href="/" className="font-display font-black text-xl tracking-tight">
-          Even<span className="text-ember">Tixr</span>
+    <header className="sticky top-0 z-30 border-b border-mist bg-surface/95 backdrop-blur">
+      <div className="page flex items-center justify-between h-16 sm:h-[72px]">
+        <Link href="/" aria-label="TikEventz home">
+          <Logo />
         </Link>
-        <nav className="hidden sm:flex items-center gap-6">{items}</nav>
+        <nav aria-label="Main" className="hidden sm:flex items-center gap-7">{items}</nav>
         <button
           type="button"
           className="sm:hidden p-2 -mr-2"
@@ -73,8 +83,8 @@ export default function Nav() {
         </button>
       </div>
       {open && (
-        <nav className="sm:hidden border-t border-night-soft">
-          <div className="page py-3 flex flex-col gap-3">{items}</div>
+        <nav aria-label="Main" className="sm:hidden border-t border-mist">
+          <div className="page py-4 flex flex-col gap-3">{items}</div>
         </nav>
       )}
     </header>

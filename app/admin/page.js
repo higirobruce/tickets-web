@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { API_URL } from "../lib/api";
+import AuthShell from "../components/AuthShell";
 import { getSession, homeFor, readError, setSession } from "../lib/session";
 
 /**
@@ -52,7 +53,7 @@ export default function Admin({ onLogin, dashboard = true }) {
   const form = (
     <form className="card p-6 sm:p-8 space-y-4 w-full max-w-md" onSubmit={login}>
       <div className="space-y-1">
-        <h1 className="font-display font-bold text-2xl">Log in</h1>
+        <h1 className="font-display font-medium text-2xl">Log in</h1>
         <p className="text-sm text-ink-soft">For organisers, gate staff and admins.</p>
       </div>
       <div>
@@ -64,17 +65,17 @@ export default function Admin({ onLogin, dashboard = true }) {
         <input id="password" type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
       </div>
       {error && <div role="alert" className="notice-bad">{error}</div>}
-      <div className="text-right text-sm"><Link href="/forgot" className="text-ember font-semibold">Forgot password?</Link></div>
-      <button type="submit" disabled={signingIn} className="btn-primary w-full">
+      <div className="text-right text-sm"><Link href="/forgot" className="link">Forgot password?</Link></div>
+      <button type="submit" disabled={signingIn} className="btn-primary btn-lg w-full">
         {signingIn ? "Signing in..." : "Sign in"}
       </button>
       <p className="text-sm text-ink-soft">
         Organising an event?{" "}
-        <Link href="/signup" className="text-ember font-semibold">Create an organiser account</Link>
+        <Link href="/signup" className="link">Create an organiser account</Link>
       </p>
     </form>
   );
 
   if (!dashboard) return form;
-  return <main className="page py-10 flex justify-center">{form}</main>;
+  return <AuthShell>{form}</AuthShell>;
 }

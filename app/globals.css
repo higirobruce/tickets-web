@@ -1,24 +1,29 @@
 @import "tailwindcss";
 
 /*
-  EvenTixr design tokens.
-  Colour: paper (page), ink (text), ember (the one accent, from the logo), night (nav and ticket stub),
-          gold (price highlights, sparingly), mist (hairlines).
-  Type:   Archivo for display, Instrument Sans for everything else (loaded in app/layout.js).
-  Layout: poster-first cards with the event date as a typographic stamp; flat surfaces, hairline borders, no shadows.
+  TikEventz design tokens, matched to the parent company, tikmoney.africa.
+  Colour: paper (app background), ink (text), brand (purple: buttons and links), night (deep plum: dark bands and
+          ticket stub), navy (section headings), footer (bottom bar), logo (wordmark box), gold (amber: logo and
+          highlights on dark, sparingly), mist (hairlines).
+  Type:   Poppins everywhere, headings in medium weight with slightly tight tracking.
+  Shape:  pill buttons, softly rounded cards and fields; flat surfaces, hairline borders, no shadows.
 */
 @theme {
-  --color-paper: #f6f5f2;
+  --color-paper: #f4f5fe;
   --color-surface: #ffffff;
-  --color-ink: #17141a;
-  --color-ink-soft: #5d5864;
-  --color-mist: #e4e2dc;
-  --color-ember: #e8541e;
-  --color-ember-deep: #c2420f;
-  --color-ember-soft: #fdebe3;
-  --color-night: #1e1b3a;
-  --color-night-soft: #2c2850;
-  --color-gold: #f2b23b;
+  --color-ink: #2d0a3f;
+  --color-ink-soft: #4a4a6a;
+  --color-mist: #e8e0f0;
+  --color-line: #dadbdd;
+  --color-brand: #7b1fa2;
+  --color-brand-deep: #59137c;
+  --color-brand-soft: #f3e8f8;
+  --color-night: #2d0a3f;
+  --color-night-soft: #45185c;
+  --color-navy: #123474;
+  --color-footer: #282562;
+  --color-logo: #710b69;
+  --color-gold: #f5a623;
   --color-ok: #1f7a3f;
   --color-ok-soft: #e3f3e8;
   --color-warn: #8a5a05;
@@ -26,38 +31,56 @@
   --color-bad: #a3261a;
   --color-bad-soft: #fbe1dc;
 
-  --font-display: var(--font-archivo), "Archivo", "Helvetica Neue", Arial, sans-serif;
-  --font-sans: var(--font-instrument), "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Poppins", "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Poppins", "Helvetica Neue", Arial, sans-serif;
 
-  --radius-card: 14px;
+  --radius-card: 16px;
   --radius-control: 8px;
 }
 
 @layer base {
-  html { color-scheme: light; }
+  html { color-scheme: light; scroll-behavior: smooth; }
   body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
-  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; text-wrap: balance; }
-  :focus-visible { outline: 2px solid var(--color-ember); outline-offset: 2px; }
-  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; text-wrap: balance; }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand); }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  .bg-night :focus-visible, .bg-footer :focus-visible { outline-color: var(--color-gold); }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
 }
 
 @layer components {
-  .btn, .btn-primary, .btn-secondary, .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
-  .btn-primary { @apply bg-ember text-white hover:bg-ember-deep; }
+  .btn, .btn-primary, .btn-secondary, .btn-ghost { @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-6 py-2.5 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-primary { @apply bg-brand text-white hover:bg-brand-deep; }
   .btn-secondary { @apply bg-night text-white hover:bg-night-soft; }
-  .btn-ghost { @apply bg-transparent text-ink ring-1 ring-mist hover:bg-surface; }
-  .btn-sm { @apply px-3 py-1.5 text-xs; }
+  .btn-ghost { @apply bg-surface text-brand ring-1 ring-inset ring-brand/30 hover:bg-brand-soft; }
+  .btn-sm { @apply px-4 py-1.5 text-xs; }
+  .btn-lg { @apply px-8 py-3.5; }
+  /* A button that only states why nothing can be done. */
+  .btn-off { @apply inline-flex items-center justify-center whitespace-nowrap rounded-full bg-paper px-4 py-1.5 text-xs font-medium text-ink-soft; }
+  .link { @apply font-medium text-brand hover:text-brand-deep hover:underline underline-offset-4; }
   .card { @apply bg-surface rounded-[var(--radius-card)] ring-1 ring-mist; }
-  .input { @apply w-full rounded-[var(--radius-control)] bg-surface ring-1 ring-mist px-3 py-2.5 text-sm text-ink placeholder:text-ink-soft/60 focus:ring-2 focus:ring-ember focus:outline-none; }
+  .input { @apply w-full rounded-[var(--radius-control)] bg-surface ring-1 ring-line px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-soft/60 focus:ring-2 focus:ring-brand focus:outline-none disabled:bg-paper; }
   .label { @apply block text-sm font-medium text-ink mb-1.5; }
-  .chip, .chip-ok, .chip-warn, .chip-bad, .chip-muted { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .page-title { @apply font-display text-3xl sm:text-4xl font-medium; }
+  .section-title { @apply font-display text-xl sm:text-2xl font-medium text-navy; }
+  .chip, .chip-ok, .chip-warn, .chip-bad, .chip-muted { @apply inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium; }
   .chip-ok { @apply bg-ok-soft text-ok; }
   .chip-warn { @apply bg-warn-soft text-warn; }
   .chip-bad { @apply bg-bad-soft text-bad; }
   .chip-muted { @apply bg-mist text-ink-soft; }
-  .notice, .notice-bad, .notice-ok, .notice-warn { @apply rounded-[var(--radius-control)] px-3 py-2.5 text-sm; }
+  .notice, .notice-bad, .notice-ok, .notice-warn { @apply rounded-[var(--radius-control)] px-3.5 py-2.5 text-sm; }
   .notice-bad { @apply bg-bad-soft text-bad; }
   .notice-ok { @apply bg-ok-soft text-ok; }
   .notice-warn { @apply bg-warn-soft text-warn; }
+  .data-table { @apply w-full text-sm; }
+  .data-table th { @apply px-3 py-2 text-left text-xs font-medium text-ink-soft whitespace-nowrap; }
+  .data-table td { @apply border-t border-mist px-3 py-2 align-top; }
+  .data-table .num { @apply text-right tabular-nums whitespace-nowrap; }
+  .data-table .nowrap { @apply whitespace-nowrap; }
+  /* The parent site's hero: a lavender wash with a faint dot pattern. */
+  .hero { background-image: radial-gradient(rgb(123 31 162 / 0.09) 1.5px, transparent 1.5px), linear-gradient(180deg, #ede6f7, var(--color-paper)); background-size: 28px 28px, 100% 100%; }
   .page { @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8; }
 }

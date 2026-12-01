@@ -4,10 +4,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import dayjs from "dayjs";
 import { CheckBadgeIcon, QrCodeIcon } from "@heroicons/react/24/outline";
 import Admin from "@/app/admin/page";
 import Loader from "@/app/components/Loader";
+import Message from "@/app/components/Message";
+import { ticketStatus } from "@/app/lib/events";
+import { eventTime, formatDateTime } from "@/app/lib/format";
 import { getSession, readError } from "@/app/lib/session";
 
 export async function getTicketDetails(id) {
@@ -29,37 +31,38 @@ export async function consumeTicket(number) {
 
 function Stub({ ticket, event }) {
   const consumed = ticket.status === "consumed";
+  const status = ticketStatus(ticket.status);
   return (
     <div className="card overflow-hidden">
       <div className="bg-night text-white p-5 space-y-1">
-        <div className="text-xs text-white/70">EvenTixr ticket</div>
-        <div className="font-display font-bold text-xl leading-tight">{event?.title || ticket.ticketPackage?.title || "Ticket"}</div>
+        <div className="text-xs text-white/70">TikEventz ticket</div>
+        <h1 className="font-display font-medium text-xl leading-snug">{event?.title || ticket.ticketPackage?.title || "Ticket"}</h1>
         {event && (
           <div className="text-sm text-white/80">
-            {dayjs(event.date).format("ddd D MMM YYYY, HH:mm")} · {event.location}
+            {formatDateTime(event.date)} · {event.location}
           </div>
         )}
       </div>
       <div className="border-t border-dashed border-mist" />
-      <div className="p-5 grid grid-cols-[auto_1fr] gap-5 items-center">
+      <div className="p-5 grid justify-items-center text-center gap-5 sm:grid-cols-[auto_1fr] sm:justify-items-start sm:text-left sm:items-center">
         {ticket.qrCode ? (
-          <Image width={128} height={128} src={ticket.qrCode} alt="Ticket QR code" className={consumed ? "opacity-40" : ""} />
+          <Image width={176} height={176} src={ticket.qrCode} alt="Ticket QR code" className={consumed ? "opacity-40" : ""} />
         ) : (
           <QrCodeIcon className="w-24 h-24 text-mist" />
         )}
         <dl className="space-y-2 text-sm">
           <div>
             <dt className="text-ink-soft">Ticket number</dt>
-            <dd className="font-display font-black text-2xl tabular-nums tracking-tight">{ticket.number}</dd>
+            <dd className="font-display font-semibold text-2xl tabular-nums">{ticket.number}</dd>
           </div>
           <div>
             <dt className="text-ink-soft">Package</dt>
-            <dd className="font-semibold">{ticket.ticketPackage?.title} · {ticket.ticketPackage?.price?.toLocaleString()} {ticket.ticketPackage?.currency}</dd>
+            <dd className="font-medium">{ticket.ticketPackage?.title} · {ticket.ticketPackage?.price?.toLocaleString()} {ticket.ticketPackage?.currency}</dd>
           </div>
           <div>
             <dt className="text-ink-soft">Status</dt>
             <dd>
-              <span className={consumed ? "chip-muted" : "chip-ok"}>{ticket.status}</span>
+              <span className={status.chip}>{status.label}</span>
             </dd>
           </div>
         </dl>
@@ -103,10 +106,10 @@ export default function TicketView({ id, fetchTicket = getTicketDetails }) {
     consumeTicket(ticket?.number)
       .then((res) => {
         if (res.status === "consumed") {
-          setNotice("Successfully consumed the ticket");
+          setNotice("Ticket admitted");
           setTicket(res);
           setConfirming(false);
-        } else setError("The ticket could not be consumed.");
+        } else setError("The ticket could not be admitted.");
       })
       .catch((err) => {
         setError(`${err.message || err}`);
@@ -118,9 +121,9 @@ export default function TicketView({ id, fetchTicket = getTicketDetails }) {
   if (loading) return <Loader />;
   if (error && !ticket) {
     return (
-      <main className="page py-10">
-        <div className="notice-bad max-w-md">{error}</div>
-      </main>
+      <Message title={error} text="Check the link in your SMS, or ask at the gate with your ticket number.">
+        <Link href="/" className="btn-primary">Back to events</Link>
+      </Message>
     );
   }
 
@@ -140,7 +143,7 @@ export default function TicketView({ id, fetchTicket = getTicketDetails }) {
             {user && ticket.status === "pending" && !showOnly && !confirming && (
               <div className="flex gap-3">
                 <button type="button" onClick={() => setConfirming(true)} className="btn-primary flex-1" disabled={consuming}>
-                  Consume
+                  Admit ticket
                 </button>
                 <button type="button" className="btn-ghost" onClick={() => router.push("/")}>Cancel</button>
               </div>
@@ -162,15 +165,15 @@ export default function TicketView({ id, fetchTicket = getTicketDetails }) {
               <div className="rounded-[var(--radius-control)] bg-ok-soft text-ok p-4 flex items-start gap-3">
                 <CheckBadgeIcon className="w-7 h-7 shrink-0" />
                 <div className="text-sm">
-                  <div className="font-semibold">Ticket already consumed</div>
-                  <div>at {dayjs(ticket.updatedAt).format("D MMM YYYY, HH:mm:ss")}</div>
+                  <div className="font-semibold">Ticket already used</div>
+                  <div>Admitted {eventTime(ticket.updatedAt).format("D MMM YYYY, HH:mm:ss")}</div>
                 </div>
               </div>
             )}
 
             {event && (
               <div className="text-center">
-                <Link href={`/events/${event._id}`} className="text-sm text-ember font-semibold">Event page</Link>
+                <Link href={`/events/${event._id}`} className="text-sm link">Event page</Link>
               </div>
             )}
           </>

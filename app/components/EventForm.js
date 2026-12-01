@@ -1,10 +1,10 @@
 "use client";
-import dayjs from "dayjs";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { api } from "@/app/lib/api";
 import useProviders from "@/app/hooks/useProviders";
+import { EVENT_TIMEZONE, fromDateInput, toDateInput } from "@/app/lib/format";
 
 const STATUSES = ["upcoming", "pending", "ongoing", "postponed", "cancelled", "expired"];
 const CURRENCIES = ["RWF", "USD", "EUR", "BIF"];
@@ -19,7 +19,7 @@ export default function EventForm({ event }) {
     location: event?.location || "",
     imageUrl: event?.imageUrl || "",
     description: event?.description || "",
-    date: event?.date ? dayjs(event.date).format("YYYY-MM-DDTHH:mm") : "",
+    date: event?.date ? toDateInput(event.date) : "",
     status: event?.status || "upcoming",
     published: event ? event.published !== false : true,
     packages: event?.packages?.length
@@ -70,7 +70,7 @@ export default function EventForm({ event }) {
       location: form.location,
       imageUrl: form.imageUrl,
       description: form.description,
-      date: new Date(form.date).toISOString(),
+      date: fromDateInput(form.date),
       status: form.status,
       published: form.published,
       packages,
@@ -102,11 +102,12 @@ export default function EventForm({ event }) {
         </div>
         <div>
           <label htmlFor="date" className="label">Date and time</label>
-          <input id="date" type="datetime-local" className="input" value={form.date} onChange={set("date")} />
+          <input id="date" type="datetime-local" className="input" value={form.date} onChange={set("date")} aria-describedby="date-zone" />
+          <p id="date-zone" className="mt-1 text-xs text-ink-soft">{EVENT_TIMEZONE.split("/").pop()} time</p>
         </div>
         <div>
           <label htmlFor="status" className="label">Status</label>
-          <select id="status" className="input" value={form.status} onChange={set("status")}>
+          <select id="status" className="input capitalize" value={form.status} onChange={set("status")}>
             {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
@@ -125,7 +126,7 @@ export default function EventForm({ event }) {
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="font-display font-bold">Ticket packages</h2>
+          <h2 className="font-display font-medium">Ticket packages</h2>
           <button type="button" className="btn-ghost btn-sm" onClick={() => setForm({ ...form, packages: [...form.packages, emptyPackage()] })}>
             Add package
           </button>
@@ -138,17 +139,30 @@ export default function EventForm({ event }) {
           <div className="col-span-1">Sold out</div>
         </div>
         {form.packages.map((p, i) => (
-          <div key={i} className="grid grid-cols-12 gap-2 items-center">
-            <input aria-label="Package name" className="input col-span-12 sm:col-span-4" value={p.title} placeholder="VIP" onChange={(e) => setPackage(i, "title", e.target.value)} />
-            <input aria-label="Price" type="number" min="0" className="input col-span-4 sm:col-span-2" value={p.price} placeholder="5000" onChange={(e) => setPackage(i, "price", e.target.value)} />
-            <select aria-label="Currency" className="input col-span-3 sm:col-span-2" value={p.currency} onChange={(e) => setPackage(i, "currency", e.target.value)}>
-              {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <input aria-label="Capacity" type="number" min={p.sold || 0} className="input col-span-3 sm:col-span-2" value={p.capacity} placeholder="∞" title={p.sold ? `${p.sold} already sold` : "Leave empty for unlimited"} onChange={(e) => setPackage(i, "capacity", e.target.value)} />
-            <label className="col-span-2 sm:col-span-1 flex items-center justify-center text-xs">
-              <input type="checkbox" checked={Boolean(p.soldOut)} onChange={(e) => setPackage(i, "soldOut", e.target.checked)} />
+          <div key={i} className="grid grid-cols-12 gap-2 items-end sm:items-center rounded-[var(--radius-control)] ring-1 ring-mist p-3 sm:p-0 sm:ring-0">
+            <div className="col-span-12 sm:col-span-4">
+              <span aria-hidden="true" className="label sm:hidden">Name</span>
+              <input aria-label="Package name" className="input" value={p.title} placeholder="VIP" onChange={(e) => setPackage(i, "title", e.target.value)} />
+            </div>
+            <div className="col-span-6 sm:col-span-2">
+              <span aria-hidden="true" className="label sm:hidden">Price</span>
+              <input aria-label="Price" type="number" min="0" className="input" value={p.price} placeholder="5000" onChange={(e) => setPackage(i, "price", e.target.value)} />
+            </div>
+            <div className="col-span-6 sm:col-span-2">
+              <span aria-hidden="true" className="label sm:hidden">Currency</span>
+              <select aria-label="Currency" className="input" value={p.currency} onChange={(e) => setPackage(i, "currency", e.target.value)}>
+                {CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="col-span-6 sm:col-span-2">
+              <span aria-hidden="true" className="label sm:hidden">Capacity</span>
+              <input aria-label="Capacity" type="number" min={p.sold || 0} className="input" value={p.capacity} placeholder="∞" title={p.sold ? `${p.sold} already sold` : "Leave empty for unlimited"} onChange={(e) => setPackage(i, "capacity", e.target.value)} />
+            </div>
+            <label className="col-span-4 sm:col-span-1 flex h-10 items-center sm:justify-center gap-2 text-sm">
+              <input type="checkbox" aria-label="Sold out" className="size-4" checked={Boolean(p.soldOut)} onChange={(e) => setPackage(i, "soldOut", e.target.checked)} />
+              <span aria-hidden="true" className="sm:hidden">Sold out</span>
             </label>
-            <button type="button" aria-label="Remove package" className="col-span-1 text-ink-soft hover:text-bad" onClick={() => setForm({ ...form, packages: form.packages.filter((_, idx) => idx !== i) })}>
+            <button type="button" aria-label="Remove package" className="col-span-2 sm:col-span-1 flex h-10 items-center justify-center text-ink-soft hover:text-bad cursor-pointer" onClick={() => setForm({ ...form, packages: form.packages.filter((_, idx) => idx !== i) })}>
               <XMarkIcon className="w-5 h-5" />
             </button>
             {unpayable(p.currency) && (

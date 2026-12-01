@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import dayjs from "dayjs";
 import { api } from "@/app/lib/api";
 import { getSession } from "@/app/lib/session";
 import useProviders from "@/app/hooks/useProviders";
 import Loader from "@/app/components/Loader";
+import Message from "@/app/components/Message";
+import { eventTime } from "@/app/lib/format";
 
 const STATUS_FILTERS = ["PENDING", "FAILED", "SUCCESSFUL", "EXPIRED", "All"];
 const CHIP = {
@@ -59,26 +60,30 @@ export default function Payments() {
   }
 
   if (user && user.role !== "admin") {
-    return <main className="page py-10"><div className="notice-warn max-w-md">This page is for platform admins.</div></main>;
+    return (
+      <Message title="Admins only" text="This page is for platform admins.">
+        <Link href="/organiser" className="btn-primary">My events</Link>
+      </Message>
+    );
   }
 
   return (
     <main className="page py-8 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display font-bold text-3xl">Payments</h1>
+        <h1 className="page-title">Payments</h1>
         <Link href="/admin/platform" className="btn-ghost btn-sm">Platform overview</Link>
       </div>
 
       <div className="flex flex-wrap gap-4 items-end">
         <div>
           <label htmlFor="status" className="label">Status</label>
-          <select id="status" className="input py-1" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select id="status" className="input !w-40 py-1.5" value={status} onChange={(e) => setStatus(e.target.value)}>
             {STATUS_FILTERS.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor="provider" className="label">Provider</label>
-          <select id="provider" className="input py-1" value={provider} onChange={(e) => setProvider(e.target.value)}>
+          <select id="provider" className="input !w-40 py-1.5" value={provider} onChange={(e) => setProvider(e.target.value)}>
             <option value="All">All</option>
             {providers.map((p) => <option key={p.id} value={p.id}>{p.id}</option>)}
           </select>
@@ -90,36 +95,36 @@ export default function Payments() {
       {!payments && !error && <Loader />}
       {payments && (
         <div className="card overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-xs text-ink-soft text-left">
+          <table className="data-table">
+            <thead>
               <tr>
-                <th className="px-4 py-2">Ref</th>
-                <th className="px-4 py-2">Provider</th>
-                <th className="px-4 py-2">Status</th>
-                <th className="px-4 py-2 text-right">Amount</th>
-                <th className="px-4 py-2">Phone</th>
-                <th className="px-4 py-2 text-right">Qty</th>
-                <th className="px-4 py-2">Created</th>
-                <th className="px-4 py-2">Issue error</th>
-                <th className="px-4 py-2"></th>
+                <th>Ref</th>
+                <th>Provider</th>
+                <th>Status</th>
+                <th className="num">Amount</th>
+                <th>Phone</th>
+                <th className="num">Qty</th>
+                <th>Created</th>
+                <th>Issue error</th>
+                <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
               {payments.map((p) => {
                 const check = checks[p.refId];
                 return (
-                  <tr key={p.refId} className="border-t border-mist align-top">
-                    <td className="px-4 py-2 font-mono" title={p.refId}>{String(p.refId).slice(0, 8)}</td>
-                    <td className="px-4 py-2">{p.provider}</td>
-                    <td className="px-4 py-2"><span className={CHIP[p.status] || "chip-muted"}>{p.status}</span></td>
-                    <td className="px-4 py-2 text-right tabular-nums">
+                  <tr key={p.refId}>
+                    <td className="font-mono" title={p.refId}>{String(p.refId).slice(0, 8)}</td>
+                    <td>{p.provider}</td>
+                    <td><span className={CHIP[p.status] || "chip-muted"}>{p.status}</span></td>
+                    <td className="num">
                       {p.amount != null ? `${Number(p.amount).toLocaleString()} ${p.currency || ""}`.trim() : "—"}
                     </td>
-                    <td className="px-4 py-2 tabular-nums">{p.phone ? `+${p.phone}` : "—"}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{p.quantity ?? "—"}</td>
-                    <td className="px-4 py-2 text-ink-soft">{dayjs(p.createdAt).format("D MMM YYYY, HH:mm")}</td>
-                    <td className="px-4 py-2 text-bad text-xs">{p.issueError || ""}</td>
-                    <td className="px-4 py-2 whitespace-nowrap">
+                    <td className="nowrap tabular-nums">{p.phone ? `+${p.phone}` : "—"}</td>
+                    <td className="num">{p.quantity ?? "—"}</td>
+                    <td className="nowrap text-ink-soft">{eventTime(p.createdAt).format("D MMM, HH:mm")}</td>
+                    <td className="min-w-40 text-bad text-xs">{p.issueError || ""}</td>
+                    <td className="nowrap">
                       <button type="button" className="btn-secondary btn-sm" disabled={check?.busy} onClick={() => verify(p.refId)}>
                         {check?.busy ? "Checking..." : "Verify now"}
                       </button>
@@ -131,7 +136,7 @@ export default function Payments() {
                 );
               })}
               {payments.length === 0 && (
-                <tr><td colSpan="9" className="px-4 py-6 text-ink-soft">No payments match these filters.</td></tr>
+                <tr><td colSpan="9" className="!py-6 text-ink-soft">No payments match these filters.</td></tr>
               )}
             </tbody>
           </table>

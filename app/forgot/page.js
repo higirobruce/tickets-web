@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { API_URL } from "../lib/api";
+import AuthShell from "../components/AuthShell";
 import { readError } from "../lib/session";
 
 export default function Forgot() {
@@ -26,10 +27,10 @@ export default function Forgot() {
   }
 
   return (
-    <main className="page py-10 flex justify-center">
+    <AuthShell>
       <form onSubmit={submit} className="card p-6 sm:p-8 space-y-4 w-full max-w-md">
         <div className="space-y-1">
-          <h1 className="font-display font-bold text-2xl">Reset your password</h1>
+          <h1 className="font-display font-medium text-2xl">Reset your password</h1>
           <p className="text-sm text-ink-soft">We send a reset link to your email, or a 6-digit code to the phone on your account.</p>
         </div>
         {state.done ? (
@@ -54,11 +55,11 @@ export default function Forgot() {
               <label className="flex items-center gap-2"><input type="radio" name="via" checked={via === "sms"} onChange={() => setVia("sms")} /> SMS code</label>
             </fieldset>
             {state.error && <div role="alert" className="notice-bad">{state.error}</div>}
-            <button type="submit" className="btn-primary w-full" disabled={state.busy}>{state.busy ? "Sending..." : "Send"}</button>
+            <button type="submit" className="btn-primary btn-lg w-full" disabled={state.busy}>{state.busy ? "Sending..." : "Send"}</button>
           </>
         )}
-        <p className="text-sm text-ink-soft"><Link href="/admin" className="text-ember font-semibold">Back to log in</Link></p>
+        <p className="text-sm text-ink-soft"><Link href="/admin" className="link">Back to log in</Link></p>
       </form>
-    </main>
+    </AuthShell>
   );
 }

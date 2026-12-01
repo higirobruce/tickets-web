@@ -6,8 +6,12 @@ import { CheckBadgeIcon, ExclamationTriangleIcon } from "@heroicons/react/24/out
 import usePayment from "../hooks/usePayment";
 import useProviders from "../hooks/useProviders";
 import Loader from "./Loader";
+import { saleState } from "../lib/events";
 
-const LOGOS = { momo: "/images/mtn.png", lumicash: "/images/lumicash.png" };
+const LOGOS = {
+  momo: { src: "/images/mtn-2.png", width: 37, height: 24 },
+  lumicash: { src: "/images/lumicash.png", width: 24, height: 24 },
+};
 const PLACEHOLDERS = { 250: "78xxxxxxx", 257: "6xxxxxxx" };
 const LOOKUP_DELAY_MS = 600;
 const NO_LOOKUP = { checking: false, ok: false, name: null, reason: null, digits: null };
@@ -16,6 +20,11 @@ const NO_LOOKUP = { checking: false, ok: false, name: null, reason: null, digits
 function pickProvider(providers, currency, providerId) {
   const options = providers.filter((p) => !(p.currencies || []).length || p.currencies.includes(currency));
   return { options, provider: options.find((p) => p.id === providerId) || options[0] || null };
+}
+
+/** A provider's mark at its own proportions. */
+function ProviderLogo({ id }) {
+  return <Image {...LOGOS[id]} alt="" className="shrink-0 rounded-sm" />;
 }
 
 /** Package picker plus the payment method, payment form and result. Lives on the event page. */
@@ -34,7 +43,8 @@ export default function PurchasePanel({ event }) {
   const { options, provider } = pickProvider(providers, currency, providerId);
   const payment = usePayment(event, selected, provider);
   const locked = payment.busy || payment.unresolved; // a payment is under way; nothing may start another
-  const past = new Date(event.date) < new Date();
+  const state = saleState(event);
+  const closed = state === "past" || state === "cancelled"; // the backend refuses these
   const digits = phone.replace(/\s+/g, "");
   const phoneRule = provider?.phone;
   const phoneValid = !phoneRule || new RegExp(phoneRule.pattern).test(digits);
@@ -119,12 +129,18 @@ export default function PurchasePanel({ event }) {
   return (
     <div className="card p-5 space-y-5">
       <div className="space-y-3">
-        <h2 className="font-display font-bold text-lg">Tickets</h2>
-        {past && <div className="notice-warn">This event has ended. Tickets are no longer on sale.</div>}
+        <h2 className="font-display font-medium text-lg">Tickets</h2>
+        {state === "past" && <div className="notice-warn">This event has ended. Tickets are no longer on sale.</div>}
+        {state === "cancelled" && <div className="notice-bad">This event has been cancelled. Tickets are not on sale.</div>}
+        {state === "sold-out" && <div className="notice-warn">All tickets for this event are sold out.</div>}
+        {state === "no-tickets" && <p className="text-sm text-ink-soft">Tickets for this event are not sold online.</p>}
+        {!closed && event.status === "postponed" && (
+          <div className="notice-warn">This event has been postponed. Check the date before you buy.</div>
+        )}
         <div className="grid gap-2" role="radiogroup" aria-label="Ticket package">
           {packages.map((pkg) => {
             const active = selected?._id === pkg._id || (selected && !pkg._id && selected.title === pkg.title);
-            const disabled = past || pkg.soldOut || locked;
+            const disabled = closed || pkg.soldOut || locked;
             const fewLeft = typeof pkg.remaining === "number" && pkg.remaining > 0 && pkg.remaining <= 10;
             return (
               <button
@@ -134,15 +150,15 @@ export default function PurchasePanel({ event }) {
                 aria-checked={Boolean(active)}
                 disabled={disabled}
                 onClick={() => choose(pkg)}
-                className={`flex items-center justify-between rounded-[var(--radius-control)] px-4 py-3 text-left ring-1 transition-colors ${
-                  active ? "ring-2 ring-ember bg-ember-soft" : "ring-mist hover:ring-ink-soft"
+                className={`flex items-center justify-between rounded-[var(--radius-control)] px-4 py-3 text-left ring-1 transition-colors cursor-pointer ${
+                  active ? "ring-2 ring-brand bg-brand-soft" : "ring-line hover:ring-brand/60"
                 } disabled:opacity-50 disabled:cursor-not-allowed`}
               >
-                <span className="font-semibold">{pkg.title}</span>
+                <span className="font-medium">{pkg.title}</span>
                 <span className="flex items-center gap-2">
                   {pkg.soldOut && <span className="chip-muted">Sold out</span>}
                   {!pkg.soldOut && fewLeft && <span className="chip-warn">{pkg.remaining} left</span>}
-                  <span className="font-display font-bold tabular-nums">
+                  <span className="font-display font-semibold tabular-nums whitespace-nowrap">
                     {pkg.price?.toLocaleString()} {pkg.currency || "RWF"}
                   </span>
                 </span>
@@ -174,12 +190,12 @@ export default function PurchasePanel({ event }) {
                     aria-checked={active}
                     disabled={locked}
                     onClick={() => chooseProvider(p)}
-                    className={`flex items-center gap-3 rounded-[var(--radius-control)] px-4 py-3 text-left ring-1 transition-colors ${
-                      active ? "ring-2 ring-ember bg-ember-soft" : "ring-mist hover:ring-ink-soft"
+                    className={`flex items-center gap-3 rounded-[var(--radius-control)] px-4 py-3 text-left ring-1 transition-colors cursor-pointer ${
+                      active ? "ring-2 ring-brand bg-brand-soft" : "ring-line hover:ring-brand/60"
                     } disabled:opacity-50 disabled:cursor-not-allowed`}
                   >
-                    {LOGOS[p.id] && <Image src={LOGOS[p.id]} alt="" width={22} height={22} className="rounded-sm" />}
-                    <span className="font-semibold">{p.label}</span>
+                    {LOGOS[p.id] && <ProviderLogo id={p.id} />}
+                    <span className="text-sm font-medium leading-tight">{p.label}</span>
                   </button>
                 );
               })}
@@ -231,11 +247,11 @@ export default function PurchasePanel({ event }) {
           {payment.error && <div role="alert" className="notice-bad">{payment.error}</div>}
           <div className="flex items-center justify-between text-sm">
             <span className="text-ink-soft">Total</span>
-            <span className="font-display font-bold text-lg tabular-nums">{total.toLocaleString()} {currency}</span>
+            <span className="font-display font-semibold text-lg tabular-nums">{total.toLocaleString()} {currency}</span>
           </div>
           {!locked && (
-            <button type="submit" className="btn-primary w-full" disabled={needsLookup && !holderConfirmed}>
-              {logo && <Image src={logo} alt="" width={22} height={22} className="rounded-sm" />}
+            <button type="submit" className="btn-primary btn-lg w-full !whitespace-normal" disabled={needsLookup && !holderConfirmed}>
+              {logo && <ProviderLogo id={provider.id} />}
               Pay {total.toLocaleString()} {currency}
               {needsLookup && phoneRule && ` from +${phoneRule.countryCode} ${digits}`}
             </button>
@@ -267,7 +283,7 @@ export default function PurchasePanel({ event }) {
             <button type="button" onClick={payment.checkAgain} className="btn-ghost w-full">Check again</button>
           )}
           <div className="text-center text-sm">
-            <button type="button" onClick={payment.startOver} className="underline text-ink-soft hover:text-ink">
+            <button type="button" onClick={payment.startOver} className="underline text-ink-soft hover:text-ink cursor-pointer">
               Start a new payment
             </button>
             <p className="text-xs text-ink-soft">

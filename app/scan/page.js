@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import dayjs from "dayjs";
 import { CheckCircleIcon, XCircleIcon } from "@heroicons/react/24/solid";
 import Admin from "../admin/page";
 import QrScanner from "../components/QrScanner";
+import AuthShell from "../components/AuthShell";
+import { eventTime } from "../lib/format";
 import { api } from "../lib/api";
 import { getSession, onSessionChange } from "../lib/session";
 
@@ -57,18 +58,18 @@ export default function ScanPage() {
   if (user === undefined) return null;
   if (!user) {
     return (
-      <main className="page py-10 flex flex-col items-center gap-4">
+      <AuthShell>
         <p className="text-sm text-ink-soft">Gate staff: log in to start scanning.</p>
         <Admin dashboard={false} onLogin={(u) => setUser(u)} />
-      </main>
+      </AuthShell>
     );
   }
 
   return (
     <main className="page py-6 max-w-xl mx-auto space-y-4">
       <div className="flex items-baseline justify-between">
-        <h1 className="font-display font-bold text-2xl">Scan tickets</h1>
-        <span className="text-xs text-ink-soft">{user.email}</span>
+        <h1 className="font-display font-medium text-2xl">Scan tickets</h1>
+        <span className="text-xs text-ink-soft truncate pl-3">{user.email}</span>
       </div>
 
       <div className="relative">
@@ -80,7 +81,7 @@ export default function ScanPage() {
             onClick={() => setResult(null)}
           >
             {result.ok ? <CheckCircleIcon className="w-20 h-20" /> : <XCircleIcon className="w-20 h-20" />}
-            <div className="font-display font-black text-3xl mt-2">{result.title}</div>
+            <div className="font-display font-semibold text-3xl mt-2">{result.title}</div>
             <div className="text-sm text-white/90 mt-1">{result.detail}</div>
             <div className="text-xs text-white/70 mt-4">Tap to scan the next one</div>
           </div>
@@ -103,9 +104,9 @@ export default function ScanPage() {
         <div className="card divide-y divide-mist">
           {log.map((entry, i) => (
             <div key={i} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-              <span className={entry.ok ? "text-ok font-semibold" : "text-bad font-semibold"}>{entry.title}</span>
+              <span className={`shrink-0 font-medium ${entry.ok ? "text-ok" : "text-bad"}`}>{entry.title}</span>
               <span className="text-ink-soft truncate">{entry.detail}</span>
-              <span className="text-xs text-ink-soft tabular-nums shrink-0">{dayjs(entry.at).format("HH:mm:ss")}</span>
+              <span className="text-xs text-ink-soft tabular-nums shrink-0">{eventTime(entry.at).format("HH:mm:ss")}</span>
             </div>
           ))}
         </div>

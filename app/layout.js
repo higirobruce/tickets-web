@@ -1,41 +1,26 @@
-import "./fonts/fonts.css";
+// Poppins, as on the parent company's site, served from our own build so deploys never wait on Google Fonts.
+import "@fontsource/poppins/400.css";
+import "@fontsource/poppins/500.css";
+import "@fontsource/poppins/600.css";
 import "./globals.css";
-import Link from "next/link";
 import Nav from "./components/Nav";
+import Footer from "./components/Footer";
 
 export const metadata = {
-  title: { default: "EvenTixr", template: "%s | EvenTixr" },
+  title: { default: "TikEventz", template: "%s | TikEventz" },
   description: "Tickets for concerts and events in Rwanda. Pay with MTN MoMo, get your ticket by SMS, show the QR code at the gate.",
-  openGraph: { siteName: "EvenTixr", type: "website" },
+  openGraph: { siteName: "TikEventz", type: "website" },
 };
 
-export const viewport = { themeColor: "#1e1b3a" };
+export const viewport = { themeColor: "#ffffff" };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body className="min-h-screen flex flex-col">
         <Nav />
-        <div className="flex-1">{children}</div>
-        <footer id="contact" className="mt-16 border-t border-mist bg-surface">
-          <div className="page py-10 grid gap-8 sm:grid-cols-3 text-sm text-ink-soft">
-            <div className="space-y-2">
-              <div className="font-display font-bold text-ink text-lg">EvenTixr</div>
-              <p>Tickets for concerts and events in Rwanda, paid with MTN MoMo and checked at the gate by QR code.</p>
-            </div>
-            <div className="space-y-2">
-              <div className="font-semibold text-ink">Contact</div>
-              <div>info@shapeherd.rw</div>
-              <div>+250 788 317 413</div>
-            </div>
-            <div className="space-y-2">
-              <div className="font-semibold text-ink">Organisers</div>
-              <Link href="/signup" className="block hover:text-ink">Sell tickets for your event</Link>
-              <Link href="/admin" className="block hover:text-ink">Log in</Link>
-              <a href="https://shapeherd.rw/about/index.html" className="block hover:text-ink">A Shapeherd product</a>
-            </div>
-          </div>
-        </footer>
+        <div className="flex-1 flex flex-col">{children}</div>
+        <Footer />
       </body>
     </html>
   );

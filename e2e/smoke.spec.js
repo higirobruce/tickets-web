@@ -40,7 +40,7 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
 
   // Home lists the event
   await page.goto("/");
-  await expect(page.getByText(event.title)).toBeVisible();
+  await expect(page.getByRole("heading", { name: event.title }).first()).toBeVisible();
 
   // Event page: pick VIP and pay
   await page.goto(`/events/${event._id}`);
@@ -58,16 +58,16 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
   // Buyer view of the ticket
   await page.goto(ticketHref);
   await expect(page.getByText(number)).toBeVisible();
-  await expect(page.getByText("pending")).toBeVisible();
+  await expect(page.getByText("Valid", { exact: true })).toBeVisible();
 
   // Gate: open the ticket without showOnly, log in inline, consume
   await page.goto(ticketHref.replace("?showOnly=1", ""));
   await page.getByLabel("Your username").fill(organiser.email);
   await page.getByLabel("Password").fill(organiser.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "Consume" }).click();
+  await page.getByRole("button", { name: "Admit ticket" }).click();
   await page.getByRole("button", { name: "Confirm" }).click();
-  await expect(page.getByText("Ticket already consumed")).toBeVisible();
+  await expect(page.getByText("Ticket already used")).toBeVisible();
 
   // Organiser dashboard counts it
   await page.goto(`/organiser/events/${event._id}`);

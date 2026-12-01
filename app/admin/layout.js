@@ -1,9 +1,5 @@
-import React from 'react'
+export const metadata = { title: "Log in" };
 
-export default function layout({children}) {
-  return (
-    <div>
-      {children}
-    </div>
-  )
+export default function AdminLayout({ children }) {
+  return children;
 }

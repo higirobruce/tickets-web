@@ -17,7 +17,7 @@ export default function EditEvent() {
 
   return (
     <main className="page py-8 space-y-6">
-      <h1 className="font-display font-bold text-3xl">Edit event</h1>
+      <h1 className="page-title">Edit event</h1>
       {error && <div className="notice-bad">{error}</div>}
       {!event && !error && <Loader />}
       {event && <EventForm event={event} />}

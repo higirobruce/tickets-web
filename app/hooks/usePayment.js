@@ -8,7 +8,7 @@ const POLL_INTERVAL_MS = 5000;
 const MAX_POLLS = 24; // about two minutes after the first check
 const RESUME_WINDOW_MS = 2 * 60 * 60 * 1000; // a reference older than this is not resumed after a reload
 
-const storageKey = (eventId) => `eventixr.payment.${eventId}`;
+const storageKey = (eventId) => `tikeventz.payment.${eventId}`;
 
 /** The unresolved payment saved for this event, or null. Storage may be unavailable; that is not an error. */
 function readSaved(eventId) {

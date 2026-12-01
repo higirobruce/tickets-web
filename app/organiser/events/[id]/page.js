@@ -1,5 +1,4 @@
 "use client";
-import dayjs from "dayjs";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -17,25 +16,30 @@ import {
 import Loader from "@/app/components/Loader";
 import { api } from "@/app/lib/api";
 import OrganiserTools from "@/app/components/OrganiserTools";
+import Message from "@/app/components/Message";
+import { ticketStatus } from "@/app/lib/events";
+import { eventTime, formatDateTime } from "@/app/lib/format";
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
+ChartJS.defaults.font.family = "Poppins, sans-serif";
+ChartJS.defaults.color = "#4a4a6a";
 
 const palette = {
   backgroundColor: [
-    "rgba(232, 84, 30, 0.75)",
-    "rgba(54, 162, 235, 0.5)",
-    "rgba(255, 206, 86, 0.5)",
-    "rgba(75, 192, 192, 0.5)",
-    "rgba(153, 102, 255, 0.5)",
-    "rgba(255, 159, 64, 0.5)",
+    "rgba(123, 31, 162, 0.8)",
+    "rgba(245, 166, 35, 0.8)",
+    "rgba(18, 52, 116, 0.8)",
+    "rgba(100, 97, 252, 0.8)",
+    "rgba(186, 142, 214, 0.8)",
+    "rgba(45, 10, 63, 0.8)",
   ],
   borderColor: [
-    "rgba(232, 84, 30, 1)",
-    "rgba(54, 162, 235, 1)",
-    "rgba(255, 206, 86, 1)",
-    "rgba(75, 192, 192, 1)",
-    "rgba(153, 102, 255, 1)",
-    "rgba(255, 159, 64, 1)",
+    "rgba(123, 31, 162, 1)",
+    "rgba(245, 166, 35, 1)",
+    "rgba(18, 52, 116, 1)",
+    "rgba(100, 97, 252, 1)",
+    "rgba(186, 142, 214, 1)",
+    "rgba(45, 10, 63, 1)",
   ],
   borderWidth: 1,
 };
@@ -44,7 +48,7 @@ function Tile({ label, value, hint }) {
   return (
     <div className="card p-5 flex flex-col">
       <div className="text-sm text-ink-soft">{label}</div>
-      <div className="font-display font-black text-3xl tabular-nums">{value}</div>
+      <div className="font-display font-semibold text-2xl lg:text-3xl tabular-nums break-words">{value}</div>
       {hint && <div className="text-xs text-ink-soft">{hint}</div>}
     </div>
   );
@@ -76,9 +80,9 @@ export default function EventDashboard() {
 
   if (error) {
     return (
-      <main className="page py-8">
-        <div className="notice-bad">{error}</div>
-      </main>
+      <Message title="Dashboard unavailable" text={error}>
+        <Link href="/organiser" className="btn-primary">My events</Link>
+      </Message>
     );
   }
   if (!data) return <main className="page py-8"><Loader /></main>;
@@ -94,21 +98,23 @@ export default function EventDashboard() {
     <main className="page py-8 space-y-6">
       <div className="flex flex-row flex-wrap gap-3 items-start justify-between">
         <div>
-          <Link href="/organiser" className="text-sm text-ember font-semibold">
+          <Link href="/organiser" className="text-sm link">
             My events
           </Link>
-          <div className="font-display font-bold text-3xl">{event.title}</div>
+          <h1 className="page-title">{event.title}</h1>
           <div className="text-sm text-ink-soft">
-            {dayjs(event.date).format("DD-MMM-YYYY hh:mm a")} · {event.location} · {event.artist}
+            {formatDateTime(event.date)} · {event.location} · {event.artist}
           </div>
         </div>
-        <div className="flex flex-row space-x-2 text-sm">
+        <div className="flex flex-wrap gap-2 text-sm">
           <Link href={`/organiser/events/${id}/edit`} className="btn-secondary btn-sm">
             Edit
           </Link>
-          <Link href={`/events/${id}`} className="btn-ghost btn-sm">
-            Public page
-          </Link>
+          {event.published !== false && (
+            <Link href={`/events/${id}`} className="btn-ghost btn-sm">
+              Public page
+            </Link>
+          )}
           <button type="button" onClick={load} className="btn-ghost btn-sm">
             Refresh
           </button>
@@ -131,32 +137,30 @@ export default function EventDashboard() {
       {byPackage.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="card p-5 flex flex-col items-center space-y-3">
-            <div className="text-sm">Revenue by package</div>
-            <Pie data={{ labels, datasets: [{ label: "Revenue", data: byPackage.map((p) => p.revenue), ...palette }] }} />
+            <h2 className="text-sm font-medium">Revenue by package</h2>
+            <div className="w-full max-w-72"><Pie data={{ labels, datasets: [{ label: "Revenue", data: byPackage.map((p) => p.revenue), ...palette }] }} /></div>
           </div>
           <div className="card p-5 flex flex-col items-center space-y-3">
-            <div className="text-sm">Tickets by package</div>
+            <h2 className="text-sm font-medium">Tickets by package</h2>
             <Bar data={{ labels, datasets: [{ label: "Tickets", data: byPackage.map((p) => p.count), ...palette }] }} />
           </div>
           <div className="card p-5 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-xs text-ink-soft text-left">
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <th className="py-1">Package</th>
-                  <th className="py-1">Currency</th>
-                  <th className="py-1 text-right">Sold</th>
-                  <th className="py-1 text-right">In</th>
-                  <th className="py-1 text-right">Revenue</th>
+                  <th>Package</th>
+                  <th className="num">Sold</th>
+                  <th className="num">In</th>
+                  <th className="num">Revenue</th>
                 </tr>
               </thead>
               <tbody>
                 {byPackage.map((p) => (
-                  <tr key={`${p.title}-${p.currency}`} className="border-t border-mist">
-                    <td className="py-1">{p.title}</td>
-                    <td className="py-1">{p.currency}</td>
-                    <td className="py-1 text-right tabular-nums">{p.count}</td>
-                    <td className="py-1 text-right tabular-nums">{p.consumed}</td>
-                    <td className="py-1 text-right tabular-nums">{(p.revenue ?? 0).toLocaleString()}</td>
+                  <tr key={`${p.title}-${p.currency}`}>
+                    <td>{p.title}</td>
+                    <td className="num">{p.count}</td>
+                    <td className="num">{p.consumed}</td>
+                    <td className="num">{(p.revenue ?? 0).toLocaleString()} {p.currency}</td>
                   </tr>
                 ))}
               </tbody>
@@ -169,9 +173,9 @@ export default function EventDashboard() {
 
       <div className="card p-5 overflow-x-auto">
         <div className="flex flex-row justify-between items-center mb-3">
-          <div className="font-display font-bold">Recent tickets</div>
+          <h2 className="font-display font-medium">Recent tickets</h2>
           {refreshedAt && (
-            <div className="text-xs text-ink-soft">Updated {dayjs(refreshedAt).format("HH:mm:ss")}</div>
+            <div className="text-xs text-ink-soft">Updated {eventTime(refreshedAt).format("HH:mm:ss")}</div>
           )}
         </div>
         {recent.length === 0 && (
@@ -180,32 +184,32 @@ export default function EventDashboard() {
           </div>
         )}
         {recent.length > 0 && (
-          <table className="w-full text-sm">
-            <thead className="text-xs text-ink-soft text-left">
+          <table className="data-table">
+            <thead>
               <tr>
-                <th className="py-1">Ticket</th>
-                <th className="py-1">Package</th>
-                <th className="py-1">Buyer</th>
-                <th className="py-1 text-right">Amount</th>
-                <th className="py-1">Status</th>
-                <th className="py-1">When</th>
+                <th>Ticket</th>
+                <th>Package</th>
+                <th>Buyer</th>
+                <th className="num">Paid</th>
+                <th>Status</th>
+                <th>When</th>
               </tr>
             </thead>
             <tbody>
               {recent.map((t) => (
-                <tr key={t._id} className="border-t border-mist">
-                  <td className="py-1 tabular-nums">
-                    <Link href={`/tickets/${t._id}`} className="underline">{t.number}</Link>
+                <tr key={t._id}>
+                  <td className="num !text-left">
+                    <Link href={`/tickets/${t._id}`} className="link">{t.number}</Link>
                   </td>
-                  <td className="py-1">{t.ticketPackage?.title}</td>
-                  <td className="py-1 tabular-nums">{buyerPhone(t) ? `+${buyerPhone(t)}` : "—"}</td>
-                  <td className="py-1 text-right tabular-nums">{paidAmount(t) ? `${Number(paidAmount(t)).toLocaleString()} ${t.payment?.currency ?? ""}`.trim() : "—"}</td>
-                  <td className="py-1">
-                    <span className={t.status === "consumed" ? "chip-ok" : "chip-warn"}>
-                      {t.status}
+                  <td className="nowrap">{t.ticketPackage?.title}</td>
+                  <td className="nowrap tabular-nums">{buyerPhone(t) ? `+${buyerPhone(t)}` : "—"}</td>
+                  <td className="num">{t.complimentary ? "Free" : paidAmount(t) ? `${Number(paidAmount(t)).toLocaleString()} ${t.payment?.currency ?? ""}`.trim() : "—"}</td>
+                  <td>
+                    <span className={t.status === "consumed" ? "chip-ok" : "chip-muted"}>
+                      {t.status === "consumed" ? "Checked in" : t.status === "pending" ? "Not used" : ticketStatus(t.status).label}
                     </span>
                   </td>
-                  <td className="py-1 text-ink-soft">{dayjs(t.createdAt).format("DD MMM HH:mm")}</td>
+                  <td className="nowrap text-ink-soft">{eventTime(t.createdAt).format("D MMM, HH:mm")}</td>
                 </tr>
               ))}
             </tbody>

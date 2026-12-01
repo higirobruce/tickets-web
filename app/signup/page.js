@@ -53,13 +53,14 @@ export default function Signup() {
   }
 
   return (
-    <main className="page py-10 grid gap-10 lg:grid-cols-[1fr_440px] items-start">
-      <section className="space-y-4 max-w-prose">
-        <h1 className="font-display font-black text-4xl leading-tight">Sell tickets for your event</h1>
+    <main className="hero flex-1">
+      <div className="page py-12 sm:py-16 grid gap-10 lg:grid-cols-[1fr_460px] items-start">
+      <section className="space-y-5 max-w-prose">
+        <h1 className="text-4xl sm:text-5xl leading-[1.12]">Sell tickets for your event</h1>
         <p className="text-ink-soft">
           Publish an event in minutes, take MTN MoMo payments, and follow sales live. Every ticket carries a QR code your team scans at the gate.
         </p>
-        <ul className="space-y-2 text-sm text-ink-soft list-disc pl-5">
+        <ul className="space-y-2 text-sm text-ink-soft list-disc pl-5 marker:text-brand">
           <li>As many events and ticket packages as you need.</li>
           <li>A dashboard per event: sales, revenue, who has checked in.</li>
           <li>Buyers get their ticket by SMS the moment they pay.</li>
@@ -96,13 +97,14 @@ export default function Signup() {
           <input id="password" type="password" className="input" value={form.password} onChange={set("password")} autoComplete="new-password" />
         </div>
         {error && <div role="alert" className="notice-bad">{error}</div>}
-        <button type="submit" disabled={submitting} className="btn-primary w-full">
+        <button type="submit" disabled={submitting} className="btn-primary btn-lg w-full">
           {submitting ? "Creating your account..." : "Create account"}
         </button>
         <p className="text-sm text-ink-soft">
-          Already have an account? <Link href="/admin" className="text-ember font-semibold">Log in</Link>
+          Already have an account? <Link href="/admin" className="link">Log in</Link>
         </p>
       </form>
+      </div>
     </main>
   );
 }

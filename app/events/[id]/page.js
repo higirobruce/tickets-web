@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
-import dayjs from "dayjs";
 import EventHero from "@/app/components/EventHero";
 import PurchasePanel from "@/app/components/PurchasePanel";
 import PaymentMethods from "@/app/components/PaymentMethods";
-import { fromPrice } from "@/app/components/EventCard";
+import { fromPrice } from "@/app/lib/events";
+import { formatDateTime } from "@/app/lib/format";
 import { fetchPublic } from "@/app/lib/server-api";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +17,8 @@ export async function generateMetadata({ params }) {
   const { id } = await params;
   const event = await loadEvent(id);
   if (!event) return { title: "Event not found" };
-  const when = dayjs(event.date).format("ddd D MMM YYYY, HH:mm");
-  const description = `${when} at ${event.location}. ${fromPrice(event) ? `Tickets from ${fromPrice(event)}.` : ""} Pay by mobile money on EvenTixr.`;
+  const when = formatDateTime(event.date);
+  const description = `${when} at ${event.location}. ${fromPrice(event) ? `Tickets from ${fromPrice(event)}.` : ""} Pay by mobile money on TikEventz.`;
   return {
     title: event.title,
     description,
@@ -33,11 +33,11 @@ export default async function EventPage({ params }) {
   if (!event) notFound();
 
   return (
-    <main className="page py-6 space-y-6">
+    <main className="page py-6 space-y-8">
       <EventHero event={event} />
       <div className="grid gap-6 lg:grid-cols-[1fr_380px] items-start">
         <section className="space-y-4">
-          <h2 className="font-display font-bold text-xl">About this event</h2>
+          <h2 className="section-title">About this event</h2>
           {event.description ? (
             <p className="whitespace-pre-line text-ink-soft">{event.description}</p>
           ) : (
@@ -46,12 +46,12 @@ export default async function EventPage({ params }) {
             </p>
           )}
           <dl className="grid sm:grid-cols-3 gap-3 text-sm">
-            <div className="card p-4"><dt className="text-ink-soft">Date and time</dt><dd className="font-semibold">{dayjs(event.date).format("ddd D MMM YYYY, HH:mm")}</dd></div>
-            <div className="card p-4"><dt className="text-ink-soft">Venue</dt><dd className="font-semibold">{event.location}</dd></div>
-            <div className="card p-4"><dt className="text-ink-soft">Payment</dt><dd className="font-semibold"><PaymentMethods /></dd></div>
+            <div className="card p-4"><dt className="text-ink-soft">Date and time</dt><dd className="font-medium">{formatDateTime(event.date)}</dd></div>
+            <div className="card p-4"><dt className="text-ink-soft">Venue</dt><dd className="font-medium">{event.location}</dd></div>
+            <div className="card p-4"><dt className="text-ink-soft">Payment</dt><dd className="font-medium"><PaymentMethods /></dd></div>
           </dl>
         </section>
-        <div className="lg:sticky lg:top-20">
+        <div className="lg:sticky lg:top-24">
           <PurchasePanel event={event} />
         </div>
       </div>

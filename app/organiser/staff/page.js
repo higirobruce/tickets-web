@@ -35,17 +35,18 @@ export default function StaffPage() {
       .finally(() => setSaving(false));
   }
 
-  function remove(id) {
-    api.delete(`/users/staff/${id}`).then(load).catch((err) => setError(`${err.message || err}`));
+  function remove(member) {
+    if (!window.confirm(`Remove ${member.firstName} (${member.email})? They will no longer be able to scan tickets.`)) return;
+    api.delete(`/users/staff/${member._id}`).then(load).catch((err) => setError(`${err.message || err}`));
   }
 
   return (
-    <main className="page py-8 space-y-6 max-w-3xl">
+    <main className="page py-8 space-y-6 !max-w-3xl">
       <div className="space-y-1">
-        <Link href="/organiser" className="text-sm text-ember font-semibold">My events</Link>
-        <h1 className="font-display font-bold text-3xl">Gate staff</h1>
+        <Link href="/organiser" className="text-sm link">My events</Link>
+        <h1 className="page-title">Gate staff</h1>
         <p className="text-sm text-ink-soft">
-          Staff log in at <Link href="/scan" className="text-ember font-semibold">/scan</Link> on their phone and can only admit tickets for your events.
+          Staff log in at <Link href="/scan" className="link">/scan</Link> on their phone and can only admit tickets for your events.
         </p>
       </div>
 
@@ -63,12 +64,12 @@ export default function StaffPage() {
       {staff && staff.length > 0 && (
         <div className="card divide-y divide-mist">
           {staff.map((u) => (
-            <div key={u._id} className="flex items-center justify-between px-4 py-3 text-sm">
+            <div key={u._id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
               <div>
-                <div className="font-semibold">{u.firstName} {u.lastName}</div>
-                <div className="text-ink-soft">{u.email}</div>
+                <div className="font-medium">{u.firstName} {u.lastName}</div>
+                <div className="text-ink-soft break-all">{u.email}</div>
               </div>
-              <button type="button" className="btn-ghost btn-sm" onClick={() => remove(u._id)}>Remove</button>
+              <button type="button" className="btn-ghost btn-sm" onClick={() => remove(u)}>Remove</button>
             </div>
           ))}
         </div>

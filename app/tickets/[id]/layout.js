@@ -1,9 +1,5 @@
-import React from 'react'
+export const metadata = { title: "Your ticket" };
 
-export default function layout({children}) {
-  return (
-    <div>
-      {children}
-    </div>
-  )
+export default function TicketLayout({ children }) {
+  return children;
 }
