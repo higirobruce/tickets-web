@@ -55,11 +55,28 @@ export default function EventCard({ event, href, manage = false }) {
         </div>
         {packages.length > 0 ? (
           <ul className="border-t border-mist text-sm">
+            {manage && (
+              <li aria-hidden="true" className="flex items-baseline justify-end gap-2 pt-1.5 text-[11px] uppercase tracking-wide text-ink-soft">
+                <span className="w-12 text-right">Places</span>
+                <span className="w-14 text-right">Scanned</span>
+                <span className="w-[5.5rem]" />
+              </li>
+            )}
             {packages.map((p) => (
-              <li key={p._id || p.title} className="flex items-baseline justify-between gap-3 border-b border-mist py-1.5">
-                <span className={`min-w-0 break-words ${p.soldOut ? "text-ink-soft line-through" : ""}`}>{p.title}</span>
-                <span className="shrink-0 whitespace-nowrap">
-                  {p.soldOut && <span className="mr-2 text-xs text-ink-soft">Sold out</span>}
+              <li key={p._id || p.title} className="flex items-baseline justify-between gap-2 border-b border-mist py-1.5">
+                <span className={`min-w-0 flex-1 break-words ${p.soldOut ? "text-ink-soft line-through" : ""}`}>{p.title}</span>
+                {manage && (
+                  <>
+                    <span className="w-12 text-right tabular-nums" title="Total number of places" aria-label={`Places: ${typeof p.capacity === "number" ? p.capacity : "no limit"}`}>
+                      {typeof p.capacity === "number" ? p.capacity.toLocaleString() : "∞"}
+                    </span>
+                    <span className="w-14 text-right tabular-nums" title="Tickets scanned at the gate" aria-label={`Scanned: ${p.scanned ?? 0}`}>
+                      {(p.scanned ?? 0).toLocaleString()}
+                    </span>
+                  </>
+                )}
+                <span className={`shrink-0 whitespace-nowrap ${manage ? "w-[5.5rem] text-right" : ""}`}>
+                  {p.soldOut && !manage && <span className="mr-2 text-xs text-ink-soft">Sold out</span>}
                   <span className={`font-semibold tabular-nums ${p.soldOut ? "text-ink-soft line-through" : ""}`}>{priceText(p)}</span>
                 </span>
               </li>

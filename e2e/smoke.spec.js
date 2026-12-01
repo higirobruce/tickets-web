@@ -117,7 +117,8 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
   // Organiser dashboard counts it
   await page.goto(`/organiser/events/${event.slug}`);
   await expect(page.getByText(event.title)).toBeVisible();
-  await expect(page.getByText("Tickets issued").locator("..").getByText("1", { exact: true })).toBeVisible();
+  await expect(page.getByText("Paid tickets", { exact: true }).locator("..").getByText("1", { exact: true })).toBeVisible();
+  await expect(page.getByText("Complimentary tickets", { exact: true }).locator("..").getByText("0", { exact: true })).toBeVisible();
   await expect(page.getByText("Checked in", { exact: true }).locator("..").getByText("1", { exact: true })).toBeVisible();
   await expect(page.getByText("20,000").first()).toBeVisible();
 });

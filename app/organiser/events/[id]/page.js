@@ -93,7 +93,7 @@ export default function EventDashboard() {
   const multiCurrency = new Set(byPackage.map((p) => p.currency)).size > 1;
   const labels = byPackage.map((p) => (multiCurrency ? `${p.title} (${p.currency})` : p.title));
   const capacityHint =
-    totals.tickets > 0 ? `${Math.round((totals.consumed / totals.tickets) * 100)}% checked in` : null;
+    totals.tickets > 0 ? `${Math.round((totals.consumed / totals.tickets) * 100)}% of ${totals.tickets.toLocaleString()} tickets` : null;
 
   return (
     <main className="page py-8 space-y-6">
@@ -128,8 +128,9 @@ export default function EventDashboard() {
 
       <EventControls event={event} onChanged={load} />
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Tile label="Tickets issued" value={totals.tickets.toLocaleString()} hint={`${totals.paid.toLocaleString()} paid online`} />
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+        <Tile label="Paid tickets" value={totals.paid.toLocaleString()} hint="Bought online or by merchant code" />
+        <Tile label="Complimentary tickets" value={(totals.complimentary ?? 0).toLocaleString()} hint="Free: guests, press, sponsors" />
         {revenue.length === 0 ? (
           <Tile label="Revenue" value="0" />
         ) : (
@@ -149,14 +150,24 @@ export default function EventDashboard() {
           </div>
           <div className="card p-5 flex flex-col items-center space-y-3">
             <h2 className="text-sm font-medium">Tickets by package</h2>
-            <Bar data={{ labels, datasets: [{ label: "Tickets", data: byPackage.map((p) => p.count), ...palette }] }} />
+            <Bar
+              data={{
+                labels,
+                datasets: [
+                  { label: "Paid", data: byPackage.map((p) => p.paid), backgroundColor: palette.backgroundColor[0], borderColor: palette.borderColor[0], borderWidth: 1 },
+                  { label: "Complimentary", data: byPackage.map((p) => p.complimentary), backgroundColor: palette.backgroundColor[1], borderColor: palette.borderColor[1], borderWidth: 1 },
+                ],
+              }}
+              options={{ scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } }}
+            />
           </div>
           <div className="card p-5 overflow-x-auto">
             <table className="data-table">
               <thead>
                 <tr>
                   <th>Package</th>
-                  <th className="num">Sold</th>
+                  <th className="num">Paid</th>
+                  <th className="num">Free</th>
                   <th className="num">In</th>
                   <th className="num">Revenue</th>
                 </tr>
@@ -165,7 +176,8 @@ export default function EventDashboard() {
                 {byPackage.map((p) => (
                   <tr key={`${p.title}-${p.currency}`}>
                     <td>{p.title}</td>
-                    <td className="num">{p.count}</td>
+                    <td className="num">{p.paid}</td>
+                    <td className="num">{p.complimentary}</td>
                     <td className="num">{p.consumed}</td>
                     <td className="num">{(p.revenue ?? 0).toLocaleString()} {p.currency}</td>
                   </tr>

@@ -66,7 +66,7 @@ function Organisers({ organisers, onStatus }) {
       <div className="card overflow-x-auto">
         <table className="data-table">
           <thead>
-            <tr><th>Organisation</th><th>Status</th><th>Contact</th><th className="num">Events</th><th className="num">Tickets</th><th className="num">Revenue</th><th>Joined</th></tr>
+            <tr><th>Organisation</th><th>Status</th><th>Contact</th><th className="num">Events</th><th className="num">Paid</th><th className="num">Free</th><th className="num">Revenue</th><th>Joined</th></tr>
           </thead>
           <tbody>
             {page.rows.map((o) => (
@@ -87,14 +87,15 @@ function Organisers({ organisers, onStatus }) {
                 </td>
                 <td className="text-ink-soft">{o.firstName} {o.lastName}<br />{o.email}</td>
                 <td className="num">{o.events}</td>
-                <td className="num">{o.tickets}</td>
+                <td className="num">{o.paid ?? 0}</td>
+                <td className="num">{o.complimentary ?? 0}</td>
                 <td className="num">{revenueText(o.revenue)}</td>
                 <td className="nowrap text-ink-soft">{eventTime(o.createdAt).format("D MMM YYYY")}</td>
               </tr>
             ))}
-            {organisers.length === 0 && <tr><td colSpan="7" className="!py-6 text-ink-soft">No organisers have signed up yet.</td></tr>}
+            {organisers.length === 0 && <tr><td colSpan="8" className="!py-6 text-ink-soft">No organisers have signed up yet.</td></tr>}
             {organisers.length > 0 && found.length === 0 && (
-              <tr><td colSpan="7" className="!py-6 text-ink-soft">No organiser matches. <button type="button" className="link" onClick={() => { setText(""); setShow(""); }}>Show all</button></td></tr>
+              <tr><td colSpan="8" className="!py-6 text-ink-soft">No organiser matches. <button type="button" className="link" onClick={() => { setText(""); setShow(""); }}>Show all</button></td></tr>
             )}
           </tbody>
         </table>
@@ -157,8 +158,8 @@ export default function Platform() {
         <Tile label="Waiting for approval" value={totals.pending ?? 0} />
         <Tile label="Events" value={totals.events} />
         <Tile label="On sale now" value={onSale ?? "—"} />
-        <Tile label="Tickets" value={totals.tickets.toLocaleString()} />
-        <Tile label="Paid" value={totals.paid.toLocaleString()} />
+        <Tile label="Paid tickets" value={totals.paid.toLocaleString()} />
+        <Tile label="Complimentary tickets" value={(totals.complimentary ?? 0).toLocaleString()} />
         {(totals.revenue || []).length === 0 ? (
           <Tile label="Revenue" value="0" />
         ) : (

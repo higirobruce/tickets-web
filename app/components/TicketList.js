@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { EyeIcon } from "@heroicons/react/24/outline";
 import { ticketStatus } from "../lib/events";
 import { eventTime } from "../lib/format";
 import { ticketPath, ticketRef } from "../lib/tickets";
@@ -8,14 +9,16 @@ import useListControls from "../hooks/useListControls";
 import useServerList from "../hooks/useServerList";
 import { FilterField, PerPage, SearchField } from "./ListTools";
 import Pager, { placeOf } from "./Pager";
+import SmsPreview from "./SmsPreview";
 
-const buyerPhone = (t) => t.payment?.phone ?? t.momoPayload?.payer?.partyId;
+const buyerPhone = (t) => t.phone ?? t.payment?.phone ?? t.momoPayload?.payer?.partyId;
 const paidAmount = (t) => t.payment?.amount ?? t.momoPayload?.amount;
 const STATUSES = [
   ["", "All tickets"],
+  ["paid", "Paid tickets"],
+  ["free", "Complimentary"],
   ["pending", "Not used"],
   ["consumed", "Checked in"],
-  ["free", "Free tickets"],
 ];
 
 /**
@@ -31,6 +34,7 @@ export default function TicketList({ event, refreshedAt }) {
     { q: list.search, status, page: list.page, size: list.size, at: refreshedAt?.getTime() },
     { onPage: list.setPage }
   );
+  const [previewing, setPreviewing] = useState(null); // the ticket whose SMS is open
   const filtered = Boolean(list.search || status);
   const clear = () => { list.clear(); setStatus(""); };
 
@@ -75,6 +79,7 @@ export default function TicketList({ event, refreshedAt }) {
                   <th className="num">Paid</th>
                   <th>Status</th>
                   <th>When</th>
+                  <th className="text-center">SMS</th>
                 </tr>
               </thead>
               <tbody>
@@ -92,6 +97,11 @@ export default function TicketList({ event, refreshedAt }) {
                       </span>
                     </td>
                     <td className="nowrap text-ink-soft">{eventTime(t.createdAt).format("D MMM, HH:mm")}</td>
+                    <td className="text-center">
+                      <button type="button" className="rounded-full p-1.5 text-brand hover:bg-brand-soft" title="Preview SMS" aria-label={`Preview SMS for ${ticketRef(t)}`} onClick={() => setPreviewing(t)}>
+                        <EyeIcon className="size-5" aria-hidden="true" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -100,6 +110,7 @@ export default function TicketList({ event, refreshedAt }) {
           <Pager {...placeOf(data, data.tickets.length)} onPage={list.setPage} />
         </>
       )}
+      {previewing && <SmsPreview event={event} ticket={previewing} onClose={() => setPreviewing(null)} />}
     </section>
   );
 }
