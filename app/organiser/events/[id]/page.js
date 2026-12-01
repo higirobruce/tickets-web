@@ -116,6 +116,9 @@ export default function EventDashboard() {
               Public page
             </Link>
           )}
+          <Link href={`/organiser/events/${id}/badges`} className="btn-ghost btn-sm">
+            Staff badges
+          </Link>
           <button type="button" onClick={load} className="btn-ghost btn-sm">
             Refresh
           </button>

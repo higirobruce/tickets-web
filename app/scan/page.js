@@ -10,6 +10,8 @@ import Message from "../components/Message";
 import { eventTime, formatRange } from "../lib/format";
 import { EVENT_STATES, endOf, eventState, isOver } from "../lib/events";
 import { SearchField } from "../components/ListTools";
+import AuthImage from "../components/AuthImage";
+import { looksLikeBadge } from "../lib/badges";
 import { ticketRef } from "../lib/tickets";
 import { beep, enableSound } from "../lib/beep";
 import { api } from "../lib/api";
@@ -38,6 +40,18 @@ function refusal(err) {
   if (/not assigned/i.test(message)) return { kind: "bad", title: "Not your event", detail: message };
   if (/not found|not a ticket/i.test(message)) return { kind: "bad", title: "Unknown ticket", detail: message };
   return { kind: "bad", title: "Not admitted", detail: message };
+}
+
+/** What a refusal of a staff badge means at the gate; the server names the person when it knows them. */
+function badgeRefusal(err) {
+  const message = `${err.message || err}`;
+  const badge = err.data?.badge;
+  const base = badge ? { badge, logTitle: `Staff · ${badge.fullName}` } : {};
+  if (/revoked/i.test(message)) return { ...base, kind: "bad", title: "Badge revoked", detail: message };
+  if (/This badge is for|not for one of your/i.test(message)) return { ...base, kind: "bad", title: "Wrong event", detail: message };
+  if (/not assigned/i.test(message)) return { kind: "bad", title: "Not your event", detail: message };
+  if (/not found|not a staff badge/i.test(message)) return { kind: "bad", title: "Unknown badge", detail: message };
+  return { ...base, kind: "bad", title: "Not admitted", detail: message };
 }
 
 function EventButton({ event, onChoose }) {
@@ -189,6 +203,17 @@ export default function ScanPage() {
     if (busy || !chosen) return;
     setBusy(true);
     clearTimeout(clearTimer.current);
+    if (looksLikeBadge(code)) {
+      try {
+        const res = await api.post(`/badges/scan?event=${chosen}`, { code });
+        show({ kind: "ok", title: res.badge.fullName, logTitle: `Staff · ${res.badge.fullName}`, badge: res.badge, detail: `${res.badge.staffId}${res.badge.organisation ? ` · ${res.badge.organisation}` : ""}` });
+      } catch (err) {
+        show(badgeRefusal(err));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const res = await api.post(`/tickets/scan/${encodeURIComponent(code)}?event=${chosen}`);
       setCount((c) => (c ? { ...c, admitted: c.admitted + 1 } : c));
@@ -268,8 +293,25 @@ export default function ScanPage() {
                 className={`absolute inset-0 flex flex-col items-center justify-center text-center p-6 cursor-pointer ${look.panel}`}
                 onClick={() => setResult(null)}
               >
-                <look.Icon aria-hidden="true" className="w-20 h-20" />
+                {result.badge ? (
+                  <AuthImage
+                    path={result.badge.hasPhoto ? `/badges/${result.badge._id}/photo` : null}
+                    alt=""
+                    className="size-24 rounded-full object-cover ring-4 ring-white/80"
+                    fallback={<look.Icon aria-hidden="true" className="w-20 h-20" />}
+                  />
+                ) : (
+                  <look.Icon aria-hidden="true" className="w-20 h-20" />
+                )}
+                {result.badge && result.kind === "ok" && <div className={`mt-2 text-xs font-semibold tracking-widest ${look.muted}`}>STAFF</div>}
                 <div className="font-display font-semibold text-3xl mt-2">{result.title}</div>
+                {result.badge && result.kind !== "ok" && <div className="mt-1 text-xl font-semibold">{result.badge.fullName}</div>}
+                {result.badge && (
+                  <>
+                    <span className="mt-2 inline-block rounded-full px-3 py-0.5 text-sm font-semibold ring-2 ring-white/70" style={{ background: result.badge.color, color: result.badge.ink }}>{result.badge.roleLabel}</span>
+                    {result.kind === "ok" && <div className={`text-sm mt-2 ${look.muted}`}>Access: {result.badge.zones.join(", ") || "none"}</div>}
+                  </>
+                )}
                 <div className={`text-sm mt-1 ${look.muted}`}>{result.detail}</div>
                 <div className={`text-xs mt-4 ${look.muted}`}>Tap to scan the next one</div>
               </div>
@@ -284,7 +326,7 @@ export default function ScanPage() {
               autoCorrect="off"
               spellCheck={false}
               className="input"
-              placeholder="Or type the ticket code"
+              placeholder="Or type the ticket code or staff ID"
               value={manual}
               onChange={(e) => setManual(e.target.value)}
             />
@@ -295,7 +337,7 @@ export default function ScanPage() {
             <div className="card divide-y divide-mist">
               {log.map((entry, i) => (
                 <div key={i} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-                  <span className={`shrink-0 font-medium ${LOOKS[entry.kind].text}`}>{entry.title}</span>
+                  <span className={`shrink-0 font-medium ${LOOKS[entry.kind].text}`}>{entry.logTitle || entry.title}</span>
                   <span className="text-ink-soft truncate">{entry.detail}</span>
                   <span className="text-xs text-ink-soft tabular-nums shrink-0">{eventTime(entry.at).format("HH:mm:ss")}</span>
                 </div>

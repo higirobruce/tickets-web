@@ -17,9 +17,20 @@ async function request(method, path, body, { auth = true } = {}) {
     const failure = await res.json().catch(() => null);
     const message = failure?.errorMessage || res.statusText || "Something went wrong";
     if (res.status === 401 && auth) clearSession(failure?.accountBlocked ? message : undefined);
-    throw Object.assign(Error(message), { status: res.status });
+    throw Object.assign(Error(message), { status: res.status, data: failure });
   }
   return res.json();
+}
+
+/** A file from the API (a PDF, a picture) as a Blob; the token goes with the request, so it cannot be a plain link. */
+async function fetchBlob(path, { method = "GET", body } = {}) {
+  const res = await fetch(`${API_URL}${path}`, { method, headers: authHeaders(), body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!res.ok) {
+    const failure = await res.json().catch(() => null);
+    if (res.status === 401) clearSession(failure?.accountBlocked ? failure.errorMessage : undefined);
+    throw Object.assign(Error(failure?.errorMessage || res.statusText || "Something went wrong"), { status: res.status, data: failure });
+  }
+  return res.blob();
 }
 
 /**
@@ -31,4 +42,5 @@ export const api = {
   post: (path, body, opts) => request("POST", path, body, opts),
   put: (path, body, opts) => request("PUT", path, body, opts),
   delete: (path, opts) => request("DELETE", path, undefined, opts),
+  blob: fetchBlob,
 };
