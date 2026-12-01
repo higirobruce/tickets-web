@@ -225,6 +225,8 @@ test("gate staff created by an organiser can admit a ticket from the scan page",
   await page.getByLabel("Password").fill("gate-pass-1");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Scan tickets" })).toBeVisible();
+  // One assigned event: it is already chosen, no picker in the way
+  await expect(page.getByText("Scanning for")).toBeVisible();
 
   await page.getByLabel("Ticket code").fill(code.toLowerCase());
   await page.getByRole("button", { name: "Admit" }).click();

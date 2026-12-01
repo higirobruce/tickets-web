@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
  * Camera QR reader. Uses the browser's BarcodeDetector when present (Chrome, Android),
  * otherwise decodes frames with jsQR (Safari). Calls onCode(text) once per distinct code.
  */
-export default function QrScanner({ onCode, paused = false }) {
+export default function QrScanner({ onCode, paused = false, children }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const lastRef = useRef({ code: null, at: 0 });
@@ -42,7 +42,7 @@ export default function QrScanner({ onCode, paused = false }) {
 
     function emit(code) {
       const now = Date.now();
-      if (code === lastRef.current.code && now - lastRef.current.at < 4000) return;
+      if (code === lastRef.current.code && now - lastRef.current.at < 6000) return;
       lastRef.current = { code, at: now };
       onCode(code);
     }
@@ -91,6 +91,7 @@ export default function QrScanner({ onCode, paused = false }) {
           </div>
         )}
         {!ready && !error && <div className="absolute inset-0 flex items-center justify-center text-white/80 text-sm">Starting camera...</div>}
+        {children}
       </div>
       {error && <div className="notice-warn">{error}</div>}
     </div>

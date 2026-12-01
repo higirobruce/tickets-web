@@ -1,61 +1,197 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircleIcon, XCircleIcon } from "@heroicons/react/24/solid";
+import Link from "next/link";
+import { CheckCircleIcon, ExclamationTriangleIcon, XCircleIcon } from "@heroicons/react/24/solid";
 import Admin from "../admin/page";
 import QrScanner from "../components/QrScanner";
 import AuthShell from "../components/AuthShell";
-import { eventTime } from "../lib/format";
-import { isOver } from "../lib/events";
+import Loader from "../components/Loader";
+import Message from "../components/Message";
+import { eventTime, formatRange } from "../lib/format";
+import { EVENT_STATES, endOf, eventState, isOver } from "../lib/events";
 import { ticketRef } from "../lib/tickets";
+import { beep, enableSound } from "../lib/beep";
 import { api } from "../lib/api";
 import { getSession, onSessionChange } from "../lib/session";
 
+const SOON_MS = 24 * 60 * 60 * 1000;
+const COUNT_EVERY_MS = 30000;
+const remember = (user) => `tikeventz.scan.event.${user.email}`;
+const SOUND_KEY = "tikeventz.scan.sound";
+
+/** Under way now, or starting within a day: what a gate is most likely working. */
+const soon = (event) => eventState(event) === "ongoing" || new Date(event.date).getTime() - Date.now() < SOON_MS;
+
+/** How each outcome looks: its colour, a symbol and words, so nothing depends on colour alone. */
+const LOOKS = {
+  ok: { panel: "bg-ok/95 text-white", Icon: CheckCircleIcon, text: "text-ok", tone: "ok", muted: "text-white/85" },
+  warn: { panel: "bg-gold text-night", Icon: ExclamationTriangleIcon, text: "text-warn", tone: "warn", muted: "text-night/80" },
+  bad: { panel: "bg-bad/95 text-white", Icon: XCircleIcon, text: "text-bad", tone: "bad", muted: "text-white/85" },
+};
+
+/** What a refusal from the server means at the gate. */
+function refusal(err) {
+  const message = `${err.message || err}`;
+  if (/already admitted/i.test(message)) return { kind: "warn", title: "Already used", detail: message };
+  if (/This ticket is for|not for one of your/i.test(message)) return { kind: "bad", title: "Wrong event", detail: message };
+  if (/not assigned/i.test(message)) return { kind: "bad", title: "Not your event", detail: message };
+  if (/not found|not a ticket/i.test(message)) return { kind: "bad", title: "Unknown ticket", detail: message };
+  return { kind: "bad", title: "Not admitted", detail: message };
+}
+
+function EventButton({ event, onChoose }) {
+  const state = EVENT_STATES[eventState(event)];
+  return (
+    <button type="button" onClick={() => onChoose(event)} className="card w-full p-4 text-left flex items-start justify-between gap-3 cursor-pointer hover:ring-2 hover:ring-brand/60">
+      <span className="min-w-0 space-y-0.5">
+        <span className="block font-display font-medium text-lg break-words">{event.title}</span>
+        <span className="block text-sm text-ink-soft">{formatRange(event.date, endOf(event))}</span>
+        {event.location && <span className="block text-sm text-ink-soft break-words">{event.location}</span>}
+      </span>
+      <span className={`${state.chip} shrink-0`}>{state.label}</span>
+    </button>
+  );
+}
+
+/** Pick the event this gate is for. Nothing is scanned until one is chosen. */
+function Choose({ events, onChoose }) {
+  const main = events.filter(soon);
+  const other = events.filter((e) => !soon(e));
+  const list = (items) => <div className="space-y-3">{items.map((e) => <EventButton key={e._id} event={e} onChoose={onChoose} />)}</div>;
+  return (
+    <section aria-label="Choose an event" className="space-y-4">
+      <div className="space-y-1">
+        <h2 className="font-display font-medium text-xl">Which event are you scanning?</h2>
+        <p className="text-sm text-ink-soft">Tickets for any other event will be refused.</p>
+      </div>
+      {main.length > 0 && list(main)}
+      {other.length > 0 && (
+        <details open={main.length === 0} className="space-y-3">
+          <summary className="cursor-pointer text-sm font-medium text-brand">{main.length ? `Other events (${other.length})` : "Events"}</summary>
+          <div className="pt-3">{list(other)}</div>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function Counter({ count }) {
+  if (!count) return <div className="h-5" aria-hidden="true" />;
+  const share = count.total ? Math.min(100, Math.round((count.admitted / count.total) * 100)) : 0;
+  return (
+    <div className="space-y-1.5">
+      <p className="text-sm">
+        {count.total ? <><strong className="tabular-nums">{count.admitted.toLocaleString()}</strong> admitted of {count.total.toLocaleString()} ticket{count.total === 1 ? "" : "s"}</> : "No tickets sold yet"}
+      </p>
+      <div role="progressbar" aria-label="Admitted" aria-valuemin={0} aria-valuemax={count.total} aria-valuenow={count.admitted} className="h-2 rounded-full bg-mist overflow-hidden">
+        <div className="h-full bg-ok transition-[width]" style={{ width: `${share}%` }} />
+      </div>
+    </div>
+  );
+}
+
 /**
- * Gate scanner for staff, organisers and admins. Point the camera at a ticket QR code
- * (or type the number) and the ticket is admitted in one call. Big green or red result.
+ * Gate scanner for staff, organisers and admins. Choose the event, then point the camera at ticket QR
+ * codes (or type the code): each is admitted in one call, with a big result and the running count.
  */
 export default function ScanPage() {
   const [user, setUser] = useState(undefined);
-  const [result, setResult] = useState(null); // { ok, title, detail, ticket, event }
+  const [events, setEvents] = useState(null);
+  const [chosen, setChosen] = useState(null); // an event id
+  const [count, setCount] = useState(null);
+  const [result, setResult] = useState(null); // { kind, title, detail }
   const [manual, setManual] = useState("");
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState([]);
+  const [sound, setSound] = useState(false);
+  const [error, setError] = useState(null);
   const clearTimer = useRef(null);
-  const [assigned, setAssigned] = useState(null); // gate staff: { events, all } they may admit
+  const event = events?.find((e) => e._id === chosen) || null;
 
   useEffect(() => {
     const read = () => setUser(getSession()?.user || null);
     read();
+    try { setSound(localStorage.getItem(SOUND_KEY) === "on"); } catch {}
     return onSessionChange(read);
   }, []);
 
+  // Sound needs a touch first; any tap after a reload is enough.
   useEffect(() => {
-    if (user?.role !== "staff") return setAssigned(null);
-    Promise.all([api.get("/events/assigned"), api.get("/users/me")])
-      .then(([list, me]) => setAssigned({ events: list.filter((e) => !isOver(e)), all: Boolean(me.allEvents) }))
-      .catch(() => setAssigned(null));
+    if (!sound) return;
+    document.addEventListener("pointerdown", enableSound, { once: true });
+    return () => document.removeEventListener("pointerdown", enableSound);
+  }, [sound]);
+
+  // The events this person works on that are still to come, and which to start on.
+  useEffect(() => {
+    if (!user || user.role === "agent") return;
+    api.get("/events/assigned")
+      .then((list) => {
+        const open = list.filter((e) => !isOver(e)).sort((a, b) => new Date(a.date) - new Date(b.date));
+        setEvents(open);
+        const main = open.filter(soon);
+        let saved = null;
+        try { saved = localStorage.getItem(remember(user)); } catch {}
+        const pick = open.find((e) => e._id === saved) || (main.length === 1 ? main[0] : !main.length && open.length === 1 ? open[0] : null);
+        setChosen(pick?._id || null);
+      })
+      .catch((err) => setError(`${err.message || err}`));
   }, [user]);
 
-  async function admit(code) {
-    if (busy) return;
-    setBusy(true);
+  const loadCount = () => {
+    if (chosen) api.get(`/tickets/count?event=${chosen}`).then(setCount).catch(() => {});
+  };
+  useEffect(() => {
+    setCount(null);
+    setLog([]);
+    loadCount();
+    const timer = setInterval(loadCount, COUNT_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [chosen]);
+
+  function choose(picked) {
+    try { localStorage.setItem(remember(user), picked._id); } catch {}
+    setResult(null);
+    setChosen(picked._id);
+  }
+
+  function change() {
     clearTimeout(clearTimer.current);
-    try {
-      const res = await api.post(`/tickets/scan/${encodeURIComponent(code)}`);
-      show({ ok: true, title: <>Admit ticket <span className="whitespace-nowrap">{ticketRef(res.ticket)}</span></>, detail: `${res.ticket.ticketPackage?.title || ""} · ${res.event?.title || ""}`, ticket: res.ticket, event: res.event });
-    } catch (err) {
-      const message = `${err.message || err}`;
-      show({ ok: false, title: /already/i.test(message) ? "Already used" : /not for one of your/i.test(message) ? "Wrong event" : /not found/i.test(message) ? "Unknown ticket" : "Not admitted", detail: message });
-    } finally {
-      setBusy(false);
+    setResult(null);
+    setChosen(null);
+  }
+
+  function toggleSound(on) {
+    setSound(on);
+    try { localStorage.setItem(SOUND_KEY, on ? "on" : "off"); } catch {}
+    if (on) {
+      enableSound();
+      beep("ok");
     }
   }
 
   function show(r) {
     setResult(r);
     setLog((l) => [{ ...r, at: new Date() }, ...l].slice(0, 20));
-    if (navigator.vibrate) navigator.vibrate(r.ok ? 80 : [60, 60, 60]);
-    clearTimer.current = setTimeout(() => setResult(null), r.ok ? 3000 : 5000);
+    if (navigator.vibrate) navigator.vibrate(r.kind === "ok" ? 80 : [60, 60, 60]);
+    if (sound) beep(LOOKS[r.kind].tone);
+    clearTimeout(clearTimer.current);
+    clearTimer.current = setTimeout(() => setResult(null), r.kind === "ok" ? 3000 : 5000);
+  }
+
+  async function admit(code) {
+    if (busy || !chosen) return;
+    setBusy(true);
+    clearTimeout(clearTimer.current);
+    try {
+      const res = await api.post(`/tickets/scan/${encodeURIComponent(code)}?event=${chosen}`);
+      setCount((c) => (c ? { ...c, admitted: c.admitted + 1 } : c));
+      show({ kind: "ok", title: <>Admit ticket <span className="whitespace-nowrap">{ticketRef(res.ticket)}</span></>, detail: `${res.ticket.ticketPackage?.title || ""} · ${res.event?.title || ""}` });
+    } catch (err) {
+      show(refusal(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function submitManual(e) {
@@ -74,7 +210,15 @@ export default function ScanPage() {
       </AuthShell>
     );
   }
+  if (user.role === "agent") {
+    return (
+      <Message title="Agents confirm payments" text="Scanning tickets is for gate staff, organisers and admins.">
+        <Link href="/agent" className="btn-primary">Merchant payments</Link>
+      </Message>
+    );
+  }
 
+  const look = result && LOOKS[result.kind];
   return (
     <main className="page py-6 max-w-xl mx-auto space-y-4">
       <div className="flex items-baseline justify-between">
@@ -82,55 +226,77 @@ export default function ScanPage() {
         <span className="text-xs text-ink-soft truncate pl-3">{user.email}</span>
       </div>
 
-      {assigned && (assigned.all ? (
-        <p className="text-sm text-ink-soft">Your events: <span className="font-medium text-ink">all of them, including new ones</span></p>
-      ) : assigned.events.length ? (
-        <p className="text-sm text-ink-soft">Your events: <span className="font-medium text-ink">{assigned.events.map((e) => e.title).join(", ")}</span></p>
-      ) : (
-        <div className="notice-warn">You are not assigned to any upcoming event. Ask your organiser or the admin to add you.</div>
-      ))}
+      {error && <div role="alert" className="notice-bad">{error}</div>}
+      {!events && !error && <Loader />}
 
-      <div className="relative">
-        <QrScanner onCode={admit} paused={Boolean(result)} />
-        {result && (
-          <div
-            role="status"
-            className={`absolute inset-0 rounded-[var(--radius-card)] flex flex-col items-center justify-center text-center text-white p-6 ${result.ok ? "bg-ok/95" : "bg-bad/95"}`}
-            onClick={() => setResult(null)}
-          >
-            {result.ok ? <CheckCircleIcon className="w-20 h-20" /> : <XCircleIcon className="w-20 h-20" />}
-            <div className="font-display font-semibold text-3xl mt-2">{result.title}</div>
-            <div className="text-sm text-white/90 mt-1">{result.detail}</div>
-            <div className="text-xs text-white/70 mt-4">Tap to scan the next one</div>
-          </div>
-        )}
-      </div>
-
-      <form onSubmit={submitManual} className="flex gap-2">
-        <input
-          aria-label="Ticket code"
-          autoCapitalize="characters"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          className="input"
-          placeholder="Or type the ticket code"
-          value={manual}
-          onChange={(e) => setManual(e.target.value)}
-        />
-        <button type="submit" className="btn-secondary" disabled={busy}>Admit</button>
-      </form>
-
-      {log.length > 0 && (
-        <div className="card divide-y divide-mist">
-          {log.map((entry, i) => (
-            <div key={i} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
-              <span className={`shrink-0 font-medium ${entry.ok ? "text-ok" : "text-bad"}`}>{entry.title}</span>
-              <span className="text-ink-soft truncate">{entry.detail}</span>
-              <span className="text-xs text-ink-soft tabular-nums shrink-0">{eventTime(entry.at).format("HH:mm:ss")}</span>
-            </div>
-          ))}
+      {events && events.length === 0 && (
+        <div className="notice-warn">
+          {user.role === "staff" ? "You are not assigned to any upcoming event. Ask your organiser or the admin to add you." : "You have no upcoming events to scan for."}
         </div>
+      )}
+
+      {events && events.length > 0 && !event && <Choose events={events} onChoose={choose} />}
+
+      {event && (
+        <>
+          <section aria-label="Event being scanned" className="card p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs text-ink-soft">Scanning for</div>
+                <h2 className="font-display font-medium text-lg break-words">{event.title}</h2>
+                <div className="text-sm text-ink-soft">{eventTime(event.date).format("ddd D MMM, HH:mm")}{event.location ? ` · ${event.location}` : ""}</div>
+              </div>
+              {events.length > 1 && <button type="button" className="btn-ghost btn-sm shrink-0" onClick={change}>Change</button>}
+            </div>
+            <Counter count={count} />
+            <label className="flex items-center gap-2 text-sm text-ink-soft cursor-pointer w-fit">
+              <input type="checkbox" className="accent-brand" checked={sound} onChange={(e) => toggleSound(e.target.checked)} />
+              Play a sound for each scan
+            </label>
+          </section>
+
+          <QrScanner onCode={admit} paused={Boolean(result)}>
+            {result && (
+              <div
+                role="status"
+                className={`absolute inset-0 flex flex-col items-center justify-center text-center p-6 cursor-pointer ${look.panel}`}
+                onClick={() => setResult(null)}
+              >
+                <look.Icon aria-hidden="true" className="w-20 h-20" />
+                <div className="font-display font-semibold text-3xl mt-2">{result.title}</div>
+                <div className={`text-sm mt-1 ${look.muted}`}>{result.detail}</div>
+                <div className={`text-xs mt-4 ${look.muted}`}>Tap to scan the next one</div>
+              </div>
+            )}
+          </QrScanner>
+
+          <form onSubmit={submitManual} className="flex gap-2">
+            <input
+              aria-label="Ticket code"
+              autoCapitalize="characters"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className="input"
+              placeholder="Or type the ticket code"
+              value={manual}
+              onChange={(e) => setManual(e.target.value)}
+            />
+            <button type="submit" className="btn-secondary" disabled={busy}>Admit</button>
+          </form>
+
+          {log.length > 0 && (
+            <div className="card divide-y divide-mist">
+              {log.map((entry, i) => (
+                <div key={i} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                  <span className={`shrink-0 font-medium ${LOOKS[entry.kind].text}`}>{entry.title}</span>
+                  <span className="text-ink-soft truncate">{entry.detail}</span>
+                  <span className="text-xs text-ink-soft tabular-nums shrink-0">{eventTime(entry.at).format("HH:mm:ss")}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </main>
   );
