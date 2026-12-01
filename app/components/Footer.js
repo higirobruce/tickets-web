@@ -14,8 +14,8 @@ export default function Footer() {
         </div>
         <div className="space-y-3">
           <div className={heading}>Contact</div>
-          <a href="mailto:info@shapeherd.rw" className="block hover:text-brand">info@shapeherd.rw</a>
-          <a href="tel:+250788317413" className="block hover:text-brand">+250 788 317 413</a>
+          <a href="mailto:info@tikmoney.net" className="block hover:text-brand">info@tikmoney.net</a>
+          <a href="tel:+25765192808" className="block hover:text-brand">+257 65 19 28 08</a>
         </div>
         <div className="space-y-3">
           <div className={heading}>Organisers</div>
@@ -27,7 +27,7 @@ export default function Footer() {
       <div className="bg-footer text-white/80 text-xs">
         <div className="page py-4 flex flex-wrap items-center justify-between gap-2">
           <span>Copyright TikEventz – {new Date().getFullYear()}</span>
-          <a href="https://shapeherd.rw/about/index.html" className="hover:text-white">A Shapeherd product</a>
+          <a href="https://zanoflow.com/" className="hover:text-white">Powered by Zano Technologies Ltd</a>
         </div>
       </div>
     </footer>
