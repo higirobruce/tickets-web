@@ -1,6 +1,7 @@
 import Link from "next/link";
 import EventCard from "./components/EventCard";
 import PosterImage from "./components/PosterImage";
+import Reveal from "./components/Reveal";
 import { fetchPublic } from "./lib/server-api";
 import { eventTime } from "./lib/format";
 import { saleState } from "./lib/events";
@@ -28,8 +29,9 @@ export default async function Home() {
               <span className="size-6 rounded-full bg-brand" aria-hidden="true" />
               Tickets by SMS, entry by QR code
             </span>
-            <h1 className="text-4xl sm:text-5xl leading-[1.12]">
-              Concerts and events in Rwanda. Pay with MoMo, walk in with a QR code.
+            <h1 className="space-y-3">
+              <span className="block text-4xl sm:text-5xl leading-[1.12]">From launch to the door.</span>{" "}
+              <span className="block text-2xl sm:text-3xl leading-snug text-brand">Sell tickets, collect payments, and check guests in, all in one place.</span>
             </h1>
             <p className="text-ink-soft max-w-prose">
               Pick an event, choose a package and pay from your phone. Your ticket arrives by SMS and is checked at the gate in a second.
@@ -40,16 +42,18 @@ export default async function Home() {
             </div>
           </div>
           {next && (
-            <Link href={`/events/${next._id}`} className="group block overflow-hidden rounded-[var(--radius-card)] bg-night text-white">
-              <div className="relative aspect-[4/3] overflow-hidden">
-                <PosterImage src={next.imageUrl} priority sizes="(min-width: 1024px) 45vw, 100vw" />
-              </div>
-              <div className="p-5 space-y-1">
-                <span className="chip bg-gold text-night">Next up · {eventTime(next.date).format("ddd D MMM")}</span>
-                <div className="font-display font-medium text-2xl line-clamp-2 group-hover:underline underline-offset-4">{next.title}</div>
-                <div className="text-sm text-white/85 truncate">{next.location}</div>
-              </div>
-            </Link>
+            <Reveal delay={150}>
+              <Link href={`/events/${next._id}`} className="float group block overflow-hidden rounded-[var(--radius-card)] bg-night text-white">
+                <div className="drift shine relative aspect-[4/3] overflow-hidden">
+                  <PosterImage src={next.imageUrl} priority sizes="(min-width: 1024px) 45vw, 100vw" />
+                </div>
+                <div className="p-5 space-y-1">
+                  <span className="chip bg-gold text-night">Next up · {eventTime(next.date).format("ddd D MMM")}</span>
+                  <div className="font-display font-medium text-2xl line-clamp-2 group-hover:underline underline-offset-4">{next.title}</div>
+                  <div className="text-sm text-white/85 truncate">{next.location}</div>
+                </div>
+              </Link>
+            </Reveal>
           )}
         </div>
       </section>
@@ -67,8 +71,11 @@ export default async function Home() {
             </div>
           )}
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {upcoming.map((event) => (
-              <EventCard key={event._id} event={event} />
+            {upcoming.map((event, i) => (
+              // A row arrives one card after another.
+              <Reveal key={event._id} delay={(i % 3) * 140} className={`live-card grid ${saleState(event) === "on-sale" ? "on-sale" : ""}`}>
+                <EventCard event={event} />
+              </Reveal>
             ))}
           </div>
         </section>
