@@ -1,18 +1,25 @@
 "use client";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import EventForm from "@/app/components/EventForm";
 import Loader from "@/app/components/Loader";
 import { api } from "@/app/lib/api";
+import { managePath } from "@/app/lib/events";
 
 export default function EditEvent() {
   const { id } = useParams();
+  const router = useRouter();
   const [event, setEvent] = useState(null);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     // The dashboard route also proves the caller manages the event.
-    api.get(`/events/${id}/dashboard`).then((res) => setEvent(res.event)).catch((err) => setError(`${err.message || err}`));
+    api.get(`/events/${id}/dashboard`)
+      .then((res) => {
+        setEvent(res.event);
+        if (res.event.slug && res.event.slug !== id) router.replace(`${managePath(res.event)}/edit`);
+      })
+      .catch((err) => setError(`${err.message || err}`));
   }, [id]);
 
   return (

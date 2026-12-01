@@ -13,10 +13,13 @@ import { ticketRef } from "@/app/lib/tickets";
 import { eventTime, formatDateTime } from "@/app/lib/format";
 import { getSession, readError } from "@/app/lib/session";
 
-/** Opens a ticket by its code. The login goes along for old links, which only the event's team may open. */
+/** Opens a ticket by its code, or the number of a ticket sold before codes. */
 async function getTicket(key) {
-  return api.get(`/tickets/${encodeURIComponent(key)}`);
+  return api.get(`/tickets/${encodeURIComponent(key)}`, { auth: false });
 }
+
+/** Links sent before tickets had codes could hold a database id. They are no longer accepted. */
+const isOldLink = (key) => /^[0-9a-f]{24}$/i.test(key);
 
 /** Marks the ticket consumed. The backend records who did it from the token. */
 async function consumeTicket(ticket) {
@@ -90,7 +93,7 @@ export default function TicketView({ id }) {
         setTicket(t);
         if (t?.event) setEvent(await api.get(`/events/${t.event}`, { auth: false }).catch(() => null));
       })
-      .catch((err) => setError(err.status === 401 ? "This link no longer opens the ticket" : `${err.message || err}`))
+      .catch((err) => setError(isOldLink(id) ? "This link no longer opens the ticket" : `${err.message || err}`))
       .finally(() => setLoading(false));
   }, [id]);
 

@@ -45,9 +45,10 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
   const card = page.getByRole("article").filter({ hasText: event.title }).first();
   await expect(card.getByRole("listitem")).toHaveText([/Regular\s*5,000 BIF/, /VIP\s*20,000 BIF/]);
 
-  // The card leads to the event's readable address, and an old link with the id moves there too
+  // The card leads to the event's readable address, and the API never hands out a database id
+  expect(event._id).not.toMatch(/^[0-9a-f]{24}$/);
   await expect(card.getByRole("link", { name: "Buy ticket" })).toHaveAttribute("href", `/events/${event.slug}`);
-  await page.goto(`/events/${event._id}`);
+  await page.goto(`/events/${event.slug.toUpperCase()}`);
   await expect(page).toHaveURL(`/events/${event.slug}`);
 
   // Event page: pick VIP and pay

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Pie, Bar } from "react-chartjs-2";
 import {
@@ -17,7 +17,7 @@ import Loader from "@/app/components/Loader";
 import { api } from "@/app/lib/api";
 import OrganiserTools from "@/app/components/OrganiserTools";
 import Message from "@/app/components/Message";
-import { eventPath, ticketStatus } from "@/app/lib/events";
+import { eventPath, managePath, ticketStatus } from "@/app/lib/events";
 import { eventTime, formatDateTime } from "@/app/lib/format";
 import { ticketPath, ticketRef } from "@/app/lib/tickets";
 
@@ -60,6 +60,7 @@ const paidAmount = (t) => t.payment?.amount ?? t.momoPayload?.amount;
 
 export default function EventDashboard() {
   const { id } = useParams();
+  const router = useRouter();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [refreshedAt, setRefreshedAt] = useState(null);
@@ -69,6 +70,8 @@ export default function EventDashboard() {
       .then((res) => {
         setData(res);
         setRefreshedAt(new Date());
+        // An old bookmark with a database id moves to the event's own address.
+        if (res.event.slug && res.event.slug !== id) router.replace(managePath(res.event));
       })
       .catch((err) => setError(`${err.message || err}`));
   }
