@@ -3,6 +3,7 @@ import { useState } from "react";
 import { API_URL, api } from "@/app/lib/api";
 import { authHeaders, readError } from "@/app/lib/session";
 import { COUNTRY_CODE, MOBILE_HINT, isMobile, localNumber } from "@/app/lib/phone";
+import { ticketRef } from "@/app/lib/tickets";
 
 /** Organiser actions on the dashboard: complimentary tickets, SMS to holders, attendee export. */
 export default function OrganiserTools({ event, onChanged }) {
@@ -25,7 +26,7 @@ export default function OrganiserTools({ event, onChanged }) {
         phone: phone ? `${COUNTRY_CODE}${phone}` : undefined,
         note: comp.note || undefined,
       });
-      setCompState({ busy: false, error: null, done: `Issued ${tickets.length} ticket${tickets.length === 1 ? "" : "s"}: ${tickets.map((t) => t.number).join(", ")}` });
+      setCompState({ busy: false, error: null, done: `Issued ${tickets.length} ticket${tickets.length === 1 ? "" : "s"}: ${tickets.map(ticketRef).join(", ")}` });
       setComp({ ...comp, quantity: 1, phone: "", note: "" });
       onChanged?.();
     } catch (err) {

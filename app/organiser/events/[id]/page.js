@@ -19,6 +19,7 @@ import OrganiserTools from "@/app/components/OrganiserTools";
 import Message from "@/app/components/Message";
 import { eventPath, ticketStatus } from "@/app/lib/events";
 import { eventTime, formatDateTime } from "@/app/lib/format";
+import { ticketPath, ticketRef } from "@/app/lib/tickets";
 
 ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 ChartJS.defaults.font.family = "Poppins, sans-serif";
@@ -198,8 +199,8 @@ export default function EventDashboard() {
             <tbody>
               {recent.map((t) => (
                 <tr key={t._id}>
-                  <td className="num !text-left">
-                    <Link href={`/tickets/${t._id}`} className="link">{t.number}</Link>
+                  <td className="nowrap tabular-nums">
+                    <Link href={ticketPath(t)} className="link">{ticketRef(t)}</Link>
                   </td>
                   <td className="nowrap">{t.ticketPackage?.title}</td>
                   <td className="nowrap tabular-nums">{buyerPhone(t) ? `+${buyerPhone(t)}` : "—"}</td>

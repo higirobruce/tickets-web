@@ -9,24 +9,18 @@ import Admin from "@/app/admin/page";
 import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
 import { eventPath, ticketStatus } from "@/app/lib/events";
+import { ticketRef } from "@/app/lib/tickets";
 import { eventTime, formatDateTime } from "@/app/lib/format";
 import { getSession, readError } from "@/app/lib/session";
 
-export async function getTicketDetails(id) {
-  return api.get(`/tickets/${id}`, { auth: false });
-}
-
-export async function getTicketByNumber(number) {
-  return api.get(`/tickets/byNumber/${number}`, { auth: false });
-}
-
-export async function sellTicket(number, momoRef) {
-  return api.post(`/tickets/sell/${number}?momoRef=${encodeURIComponent(momoRef || "")}`);
+/** Opens a ticket by its code. The login goes along for old links, which only the event's team may open. */
+async function getTicket(key) {
+  return api.get(`/tickets/${encodeURIComponent(key)}`);
 }
 
 /** Marks the ticket consumed. The backend records who did it from the token. */
-export async function consumeTicket(number) {
-  return api.post(`/tickets/consume/${number}`);
+async function consumeTicket(ticket) {
+  return api.post(`/tickets/consume/${ticket.code || ticket.number}`);
 }
 
 function Stub({ ticket, event }) {
@@ -52,8 +46,8 @@ function Stub({ ticket, event }) {
         )}
         <dl className="space-y-2 text-sm">
           <div>
-            <dt className="text-ink-soft">Ticket number</dt>
-            <dd className="font-display font-semibold text-2xl tabular-nums">{ticket.number}</dd>
+            <dt className="text-ink-soft">Ticket code</dt>
+            <dd className="font-display font-semibold text-2xl tabular-nums whitespace-nowrap">{ticketRef(ticket)}</dd>
           </div>
           <div>
             <dt className="text-ink-soft">Package</dt>
@@ -75,7 +69,7 @@ function Stub({ ticket, event }) {
  * Ticket stub with the consume flow for logged-in staff, inline login otherwise,
  * and a read-only view when `?showOnly=1` (the SMS / QR link).
  */
-export default function TicketView({ id, fetchTicket = getTicketDetails }) {
+export default function TicketView({ id }) {
   let [user, setUser] = useState(null);
   let [ticket, setTicket] = useState(null);
   let [event, setEvent] = useState(null);
@@ -91,19 +85,19 @@ export default function TicketView({ id, fetchTicket = getTicketDetails }) {
   useEffect(() => {
     setUser(getSession()?.user || null);
     setLoading(true);
-    fetchTicket(id)
+    getTicket(id)
       .then(async (t) => {
         setTicket(t);
         if (t?.event) setEvent(await api.get(`/events/${t.event}`, { auth: false }).catch(() => null));
       })
-      .catch((err) => setError(`${err.message || err}`))
+      .catch((err) => setError(err.status === 401 ? "This link no longer opens the ticket" : `${err.message || err}`))
       .finally(() => setLoading(false));
   }, [id]);
 
   function handleConsumeTicket() {
     setConsuming(true);
     setError(null);
-    consumeTicket(ticket?.number)
+    consumeTicket(ticket)
       .then((res) => {
         if (res.status === "consumed") {
           setNotice("Ticket admitted");
@@ -121,7 +115,7 @@ export default function TicketView({ id, fetchTicket = getTicketDetails }) {
   if (loading) return <Loader />;
   if (error && !ticket) {
     return (
-      <Message title={error} text="Check the link in your SMS, or ask at the gate with your ticket number.">
+      <Message title={error} text="Check the link in your SMS, or ask at the gate with your ticket code.">
         <Link href="/" className="btn-primary">Back to events</Link>
       </Message>
     );

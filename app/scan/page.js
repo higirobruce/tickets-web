@@ -5,6 +5,7 @@ import Admin from "../admin/page";
 import QrScanner from "../components/QrScanner";
 import AuthShell from "../components/AuthShell";
 import { eventTime } from "../lib/format";
+import { ticketRef } from "../lib/tickets";
 import { api } from "../lib/api";
 import { getSession, onSessionChange } from "../lib/session";
 
@@ -32,7 +33,7 @@ export default function ScanPage() {
     clearTimeout(clearTimer.current);
     try {
       const res = await api.post(`/tickets/scan/${encodeURIComponent(code)}`);
-      show({ ok: true, title: `Admit ticket ${res.ticket.number}`, detail: `${res.ticket.ticketPackage?.title || ""} · ${res.event?.title || ""}`, ticket: res.ticket, event: res.event });
+      show({ ok: true, title: <>Admit ticket <span className="whitespace-nowrap">{ticketRef(res.ticket)}</span></>, detail: `${res.ticket.ticketPackage?.title || ""} · ${res.event?.title || ""}`, ticket: res.ticket, event: res.event });
     } catch (err) {
       const message = `${err.message || err}`;
       show({ ok: false, title: /already/i.test(message) ? "Already used" : /not for one of your/i.test(message) ? "Wrong event" : /not found/i.test(message) ? "Unknown ticket" : "Not admitted", detail: message });
@@ -90,10 +91,13 @@ export default function ScanPage() {
 
       <form onSubmit={submitManual} className="flex gap-2">
         <input
-          aria-label="Ticket number"
-          inputMode="numeric"
+          aria-label="Ticket code"
+          autoCapitalize="characters"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
           className="input"
-          placeholder="Or type the ticket number"
+          placeholder="Or type the ticket code"
           value={manual}
           onChange={(e) => setManual(e.target.value)}
         />

@@ -36,7 +36,7 @@ export default function QrScanner({ onCode, paused = false }) {
         if (!detector) jsQR = (await import("jsqr")).default;
         tick();
       } catch (err) {
-        setError(err?.name === "NotAllowedError" ? "Camera access was refused. Allow the camera for this site, or type the ticket number below." : `Camera unavailable: ${err?.message || err}`);
+        setError(err?.name === "NotAllowedError" ? "Camera access was refused. Allow the camera for this site, or type the ticket code below." : `Camera unavailable: ${err?.message || err}`);
       }
     }
 

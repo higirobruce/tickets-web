@@ -7,6 +7,7 @@ import usePayment from "../hooks/usePayment";
 import useProviders from "../hooks/useProviders";
 import Loader from "./Loader";
 import { saleState } from "../lib/events";
+import { ticketPath, ticketRef } from "../lib/tickets";
 import { localNumber } from "../lib/phone";
 
 const LOGOS = {
@@ -317,8 +318,8 @@ export default function PurchasePanel({ event }) {
           {payment.tickets.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {payment.tickets.map((t) => (
-                <Link key={t._id} href={`/tickets/${t._id}?showOnly=1`} className="btn-secondary btn-sm">
-                  Ticket {t.number}
+                <Link key={t._id} href={`${ticketPath(t)}?showOnly=1`} className="btn-secondary btn-sm">
+                  Ticket {ticketRef(t)}
                 </Link>
               ))}
             </div>

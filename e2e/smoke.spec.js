@@ -59,15 +59,16 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
   await page.getByRole("button", { name: /^Pay / }).click();
 
   // Mock payments confirm within seconds
-  const ticketLink = page.getByRole("link", { name: /^Ticket \d+$/ });
+  const ticketLink = page.getByRole("link", { name: /^Ticket [0-9A-Z]{4}-[0-9A-Z]{4}$/ });
   await expect(ticketLink).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Test mode: no money was taken")).toBeVisible();
   const ticketHref = await ticketLink.getAttribute("href");
-  const number = (await ticketLink.textContent()).replace("Ticket ", "").trim();
+  const code = (await ticketLink.textContent()).replace("Ticket ", "").trim();
+  expect(ticketHref).toBe(`/tickets/${code.replace("-", "")}?showOnly=1`);
 
   // Buyer view of the ticket
   await page.goto(ticketHref);
-  await expect(page.getByText(number)).toBeVisible();
+  await expect(page.getByText(code)).toBeVisible();
   await expect(page.getByText("Valid", { exact: true })).toBeVisible();
 
   // Gate: open the ticket without showOnly, log in inline, consume
@@ -129,7 +130,8 @@ test("gate staff created by an organiser can admit a ticket from the scan page",
   });
   expect(pay.ok()).toBeTruthy();
   const { tickets } = await pay.json();
-  const number = String(tickets[0].number);
+  // The code as the SMS shows it, typed in small letters
+  const code = `${tickets[0].code.slice(0, 4)}-${tickets[0].code.slice(4)}`;
 
   const staffEmail = `gate-${suffix}@example.com`;
   const created = await request.post(`${API}/users/staff`, {
@@ -144,12 +146,12 @@ test("gate staff created by an organiser can admit a ticket from the scan page",
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Scan tickets" })).toBeVisible();
 
-  await page.getByLabel("Ticket number").fill(number);
+  await page.getByLabel("Ticket code").fill(code.toLowerCase());
   await page.getByRole("button", { name: "Admit" }).click();
-  await expect(page.getByText(`Admit ticket ${number}`).first()).toBeVisible();
+  await expect(page.getByText(`Admit ticket ${code}`).first()).toBeVisible();
 
   // second scan is refused
-  await page.getByLabel("Ticket number").fill(number);
+  await page.getByLabel("Ticket code").fill(code.toLowerCase());
   await page.getByRole("button", { name: "Admit" }).click();
   await expect(page.getByText("Already used").first()).toBeVisible();
 });
