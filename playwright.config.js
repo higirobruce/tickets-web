@@ -1,4 +1,6 @@
 // @ts-check
+const os = require("os");
+const path = require("path");
 const { defineConfig } = require("@playwright/test");
 
 /**
@@ -33,6 +35,7 @@ module.exports = defineConfig({
         TICKETS_BCKEND_URL: `http://localhost:${API_PORT}`,
         TICKETS_WEB_URL: `http://localhost:${WEB_PORT}`,
         NODE_ENV: "test",
+        UPLOAD_DIR: path.join(os.tmpdir(), "tikeventz-e2e-uploads"),
       },
     },
     {

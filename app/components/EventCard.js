@@ -33,7 +33,7 @@ export default function EventCard({ event, href, manage = false }) {
 
   return (
     <article className="card overflow-hidden flex flex-col min-w-0">
-      <Link href={target} tabIndex={-1} aria-hidden="true" className="relative block aspect-[16/10] bg-night">
+      <Link href={target} tabIndex={-1} aria-hidden="true" className="relative block aspect-[16/10] overflow-hidden bg-night">
         <PosterImage src={event.imageUrl} sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className={state === "past" ? "grayscale opacity-70" : ""} />
         <div className="absolute left-3 top-3 bg-surface text-ink rounded-[var(--radius-control)] px-2.5 py-1.5 text-center leading-none">
           <div className="font-display font-semibold text-2xl">{date.format("DD")}</div>

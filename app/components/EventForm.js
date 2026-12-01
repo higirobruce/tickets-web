@@ -2,7 +2,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
-import { api } from "@/app/lib/api";
+import { API_URL, api } from "@/app/lib/api";
+import PosterUpload from "./PosterUpload";
 import useProviders from "@/app/hooks/useProviders";
 import { EVENT_TIMEZONE, fromDateInput, toDateInput } from "@/app/lib/format";
 
@@ -28,6 +29,7 @@ export default function EventForm({ event }) {
   });
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const { providers, loading: providersLoading, error: providersError } = useProviders();
   // Only warn once we actually know the provider list.
   const unpayable = (currency) =>
@@ -42,12 +44,13 @@ export default function EventForm({ event }) {
   function submit(e) {
     e.preventDefault();
     setError(null);
+    if (uploading) return;
     if (!form.title || !form.artist || !form.location || !form.date || !form.imageUrl) {
-      setError("Title, artist, date, location and poster image are all required.");
+      setError("Title, artist, date, location and a poster are all required.");
       return;
     }
-    if (!/^https:\/\//.test(form.imageUrl)) {
-      setError("The poster image must be an https:// link.");
+    if (!/^https:\/\//.test(form.imageUrl) && !form.imageUrl.startsWith(`${API_URL}/uploads/`)) {
+      setError("A poster web link must start with https://");
       return;
     }
     const packages = form.packages
@@ -112,11 +115,8 @@ export default function EventForm({ event }) {
           </select>
         </div>
         <div className="sm:col-span-2">
-          <label htmlFor="imageUrl" className="label">Poster image URL</label>
-          <input id="imageUrl" type="url" className="input" value={form.imageUrl} onChange={set("imageUrl")} placeholder="https://..." />
-          {form.imageUrl && /^https:\/\//.test(form.imageUrl) && (
-            <img src={form.imageUrl} alt="" className="mt-2 h-32 rounded-[var(--radius-control)] object-cover" />
-          )}
+          {/* The upload finishes later, so it must not overwrite what was typed meanwhile. */}
+          <PosterUpload value={form.imageUrl} onChange={(imageUrl) => setForm((current) => ({ ...current, imageUrl }))} onBusy={setUploading} />
         </div>
         <div className="sm:col-span-2">
           <label htmlFor="description" className="label">Description (optional)</label>
@@ -185,8 +185,8 @@ export default function EventForm({ event }) {
       {error && <div role="alert" className="notice-bad">{error}</div>}
 
       <div className="flex gap-3">
-        <button type="submit" disabled={saving} className="btn-primary">
-          {saving ? "Saving..." : event ? "Save changes" : form.published ? "Publish event" : "Save draft"}
+        <button type="submit" disabled={saving || uploading} className="btn-primary">
+          {uploading ? "Uploading poster..." : saving ? "Saving..." : event ? "Save changes" : form.published ? "Publish event" : "Save draft"}
         </button>
         <button type="button" className="btn-ghost" onClick={() => router.push(event ? `/organiser/events/${event._id}` : "/organiser")}>
           Cancel

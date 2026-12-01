@@ -40,12 +40,13 @@ export default async function Home() {
             </div>
           </div>
           {next && (
-            <Link href={`/events/${next._id}`} className="group relative block aspect-[4/3] overflow-hidden rounded-[var(--radius-card)] bg-night text-white">
-              <PosterImage src={next.imageUrl} priority sizes="(min-width: 1024px) 45vw, 100vw" className="transition-transform duration-500 group-hover:scale-105" />
-              <div className="absolute inset-0 bg-gradient-to-t from-night via-night/40 to-transparent" />
-              <div className="absolute inset-x-0 bottom-0 p-6 space-y-1">
+            <Link href={`/events/${next._id}`} className="group block overflow-hidden rounded-[var(--radius-card)] bg-night text-white">
+              <div className="relative aspect-[4/3] overflow-hidden">
+                <PosterImage src={next.imageUrl} priority sizes="(min-width: 1024px) 45vw, 100vw" />
+              </div>
+              <div className="p-5 space-y-1">
                 <span className="chip bg-gold text-night">Next up · {eventTime(next.date).format("ddd D MMM")}</span>
-                <div className="font-display font-medium text-2xl line-clamp-2">{next.title}</div>
+                <div className="font-display font-medium text-2xl line-clamp-2 group-hover:underline underline-offset-4">{next.title}</div>
                 <div className="text-sm text-white/85 truncate">{next.location}</div>
               </div>
             </Link>

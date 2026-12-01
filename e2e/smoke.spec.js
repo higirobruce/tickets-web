@@ -3,6 +3,7 @@ const { test, expect } = require("@playwright/test");
 
 const API = "http://localhost:8089";
 const suffix = Date.now();
+const TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 let seeds = 0;
 
 /** Register a fresh organiser and one event straight through the API so each UI test starts from a known state. */
@@ -92,11 +93,20 @@ test("organiser can sign up and create an event through the UI", async ({ page }
   await page.getByLabel("Artist or headline act").fill("Someone");
   await page.getByLabel("Venue").fill("Huye");
   await page.getByLabel("Date and time").fill("2030-05-01T18:00");
-  await page.getByLabel("Poster image URL").fill("https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=800");
+  await page.getByLabel("Upload poster").setInputFiles({ name: "poster.png", mimeType: "image/png", buffer: Buffer.from(TINY_PNG, "base64") });
+  const preview = page.getByRole("img", { name: "Poster preview" });
+  await expect(preview).toHaveAttribute("src", new RegExp(`^${API}/uploads/posters/.+\\.jpg$`));
+  // The browser really loads it from the API, which is another origin than the website.
+  await expect.poll(() => preview.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   await page.getByLabel("Price").first().fill("3000");
   await page.getByRole("button", { name: "Publish event" }).click();
   await expect(page).toHaveURL(/\/organiser\/events\/[0-9a-f]{24}$/);
   await expect(page.getByText(`UI Event ${suffix}`)).toBeVisible();
+
+  // The public page shows the uploaded poster through the website's image resizer.
+  await page.goto(page.url().replace("/organiser", ""));
+  const poster = page.getByRole("img", { name: `Poster for UI Event ${suffix}` });
+  await expect.poll(() => poster.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
 });
 
 test("gate staff created by an organiser can admit a ticket from the scan page", async ({ page, request }) => {
