@@ -30,7 +30,11 @@ function ProviderLogo({ id }) {
 /** Package picker plus the payment method, payment form and result. Lives on the event page. */
 export default function PurchasePanel({ event }) {
   const packages = event.packages || [];
-  const [selected, setSelected] = useState(null);
+  const state = saleState(event);
+  const closed = state === "past" || state === "cancelled"; // the backend refuses these
+  const buyable = closed ? [] : packages.filter((p) => !p.soldOut);
+  // With one ticket on sale there is nothing to choose, so the payment form is there straight away.
+  const [selected, setSelected] = useState(() => (buyable.length === 1 ? buyable[0] : null));
   const [quantity, setQuantity] = useState(1);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
@@ -43,8 +47,6 @@ export default function PurchasePanel({ event }) {
   const { options, provider } = pickProvider(providers, currency, providerId);
   const payment = usePayment(event, selected, provider);
   const locked = payment.busy || payment.unresolved; // a payment is under way; nothing may start another
-  const state = saleState(event);
-  const closed = state === "past" || state === "cancelled"; // the backend refuses these
   const digits = phone.replace(/\s+/g, "");
   const phoneRule = provider?.phone;
   const phoneValid = !phoneRule || new RegExp(phoneRule.pattern).test(digits);
@@ -63,9 +65,10 @@ export default function PurchasePanel({ event }) {
   const resolveFirst = payment.timedOut || payment.unknownOutcome || mismatch;
   const shortRef = payment.refId ? payment.refId.slice(0, 8) : null;
 
-  // After a reload, show the package and provider of the payment being resumed.
+  // After a reload, show the package and provider of the payment being resumed,
+  // even over a package that was selected automatically.
   useEffect(() => {
-    if (!pending || selected) return;
+    if (!pending) return;
     const pkg = packages.find((p) => p._id === pending.packageId);
     if (pkg) setSelected(pkg);
     setProviderId(pending.providerId);
@@ -137,6 +140,7 @@ export default function PurchasePanel({ event }) {
         {!closed && event.status === "postponed" && (
           <div className="notice-warn">This event has been postponed. Check the date before you buy.</div>
         )}
+        {!selected && buyable.length > 1 && <p className="text-sm text-ink-soft">Choose a ticket to continue.</p>}
         <div className="grid gap-2" role="radiogroup" aria-label="Ticket package">
           {packages.map((pkg) => {
             const active = selected?._id === pkg._id || (selected && !pkg._id && selected.title === pkg.title);
@@ -150,11 +154,16 @@ export default function PurchasePanel({ event }) {
                 aria-checked={Boolean(active)}
                 disabled={disabled}
                 onClick={() => choose(pkg)}
-                className={`flex items-center justify-between rounded-[var(--radius-control)] px-4 py-3 text-left ring-1 transition-colors cursor-pointer ${
+                className={`flex items-center justify-between gap-3 rounded-[var(--radius-control)] px-4 py-3 text-left ring-1 transition-colors cursor-pointer ${
                   active ? "ring-2 ring-brand bg-brand-soft" : "ring-line hover:ring-brand/60"
                 } disabled:opacity-50 disabled:cursor-not-allowed`}
               >
-                <span className="font-medium">{pkg.title}</span>
+                <span className="flex min-w-0 items-center gap-3 font-medium">
+                  {!closed && (
+                    <span aria-hidden="true" className={`size-4.5 shrink-0 rounded-full bg-surface ${active ? "border-[5px] border-brand" : "border-2 border-ink-soft/40"}`} />
+                  )}
+                  {pkg.title}
+                </span>
                 <span className="flex items-center gap-2">
                   {pkg.soldOut && <span className="chip-muted">Sold out</span>}
                   {!pkg.soldOut && fewLeft && <span className="chip-warn">{pkg.remaining} left</span>}

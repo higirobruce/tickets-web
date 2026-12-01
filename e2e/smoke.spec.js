@@ -45,6 +45,9 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
 
   // Event page: pick VIP and pay
   await page.goto(`/events/${event._id}`);
+  // Two tickets on sale: nothing is chosen for the buyer, and the page says what to do.
+  await expect(page.getByText("Choose a ticket to continue.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
   await page.getByRole("radio", { name: /VIP/ }).click();
   await page.getByLabel("Enter a telephone number for payment").fill("788123456");
   await page.getByRole("button", { name: /^Pay / }).click();
@@ -107,6 +110,9 @@ test("organiser can sign up and create an event through the UI", async ({ page }
   await page.goto(page.url().replace("/organiser", ""));
   const poster = page.getByRole("img", { name: `Poster for UI Event ${suffix}` });
   await expect.poll(() => poster.evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  // One ticket on sale: it is already selected, with the payment form showing.
+  await expect(page.getByRole("radio", { name: /Regular/ })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Pay 3,000 RWF" })).toBeVisible();
 });
 
 test("gate staff created by an organiser can admit a ticket from the scan page", async ({ page, request }) => {
