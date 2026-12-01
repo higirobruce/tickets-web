@@ -8,8 +8,8 @@ import Logo from "./Logo";
 import AccountMenu, { AccountSection } from "./AccountMenu";
 
 /**
- * Each account sees what is its own. Visitors and the platform admin get the public list of events;
- * organisers get only their events, gate staff only the scanner, and agents only their desk.
+ * Each account sees what is its own. Only visitors get the public list of events; the platform admin gets
+ * the management links, organisers only their events, gate staff only the scanner, agents only their desk.
  */
 function linksFor(user) {
   const events = { href: "/#events", label: "Events", button: true };
@@ -20,7 +20,6 @@ function linksFor(user) {
   if (user.role === "agent") return [desk];
   if (user.role !== "admin") return [{ href: "/organiser", label: "My events" }, scan];
   return [
-    events,
     { href: "/organiser", label: "All events" },
     { href: "/admin/platform", label: "Platform" },
     { href: "/admin/payments", label: "Payments" },
