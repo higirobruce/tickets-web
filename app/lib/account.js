@@ -4,4 +4,4 @@ export const displayName = (user) => [user?.firstName, user?.lastName].filter(Bo
 export const initials = (user) =>
   ([user?.firstName, user?.lastName].filter(Boolean).map((part) => part[0]).join("") || user?.email?.[0] || "?").toUpperCase();
 
-export const ROLE_LABELS = { admin: "Platform admin", organiser: "Organiser", staff: "Gate staff" };
+export const ROLE_LABELS = { admin: "Platform admin", organiser: "Organiser", staff: "Gate staff", agent: "Sales agent" };

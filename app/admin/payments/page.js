@@ -114,7 +114,10 @@ export default function Payments() {
                 const check = checks[p.refId];
                 return (
                   <tr key={p.refId}>
-                    <td className="font-mono" title={p.refId}>{String(p.refId).slice(0, 8)}</td>
+                    <td className="font-mono" title={p.refId}>
+                      {String(p.refId).slice(0, 8)}
+                      {p.transactionId && <div className="text-xs text-ink-soft nowrap">ID {p.transactionId}</div>}
+                    </td>
                     <td>{p.provider}</td>
                     <td><span className={CHIP[p.status] || "chip-muted"}>{p.status}</span></td>
                     <td className="num">

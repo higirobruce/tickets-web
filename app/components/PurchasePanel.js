@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { CheckBadgeIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import usePayment from "../hooks/usePayment";
 import useProviders from "../hooks/useProviders";
 import Loader from "./Loader";
+import { MerchantForm, MerchantStatus, readSubmission } from "./MerchantPayment";
 import { saleState } from "../lib/events";
 import { ticketPath, ticketRef } from "../lib/tickets";
 import { localNumber } from "../lib/phone";
@@ -18,10 +19,10 @@ const PLACEHOLDERS = { momo: "78xxxxxxx", lumicash: "6xxxxxxx", mock: "79xxxxxx"
 const LOOKUP_DELAY_MS = 600;
 const NO_LOOKUP = { checking: false, ok: false, name: null, reason: null, digits: null };
 
-/** The providers that can take this currency, and the one in use (the chosen one if it fits, else the first). */
+/** The payment methods that can take this currency, and the one chosen. A single method needs no choosing. */
 function pickProvider(providers, currency, providerId) {
   const options = providers.filter((p) => !(p.currencies || []).length || p.currencies.includes(currency));
-  return { options, provider: options.find((p) => p.id === providerId) || options[0] || null };
+  return { options, provider: options.find((p) => p.id === providerId) || (options.length === 1 ? options[0] : null) };
 }
 
 /** A provider's mark at its own proportions. */
@@ -29,7 +30,10 @@ function ProviderLogo({ id }) {
   return <Image {...LOGOS[id]} alt="" className="shrink-0 rounded-sm" />;
 }
 
-/** Package picker plus the payment method, payment form and result. Lives on the event page. */
+/**
+ * Buying on the event page, in two steps: choose a ticket and how many, press Pay, then choose how to
+ * pay. Mobile money is taken here; a merchant code payment is made on the phone and confirmed by an agent.
+ */
 export default function PurchasePanel({ event }) {
   const packages = event.packages || [];
   const state = saleState(event);
@@ -44,6 +48,9 @@ export default function PurchasePanel({ event }) {
   const [formError, setFormError] = useState(null);
   const [providerId, setProviderId] = useState(null);
   const [lookup, setLookup] = useState(NO_LOOKUP);
+  const [step, setStep] = useState("pick"); // "pick" a ticket, then "pay" for it
+  const [submission, setSubmission] = useState(null); // a merchant transaction ID waiting for its answer
+  const card = useRef(null);
   const { providers, loading: providersLoading, error: providersError } = useProviders();
   const currency = selected?.currency || "BIF";
   const { options, provider } = pickProvider(providers, currency, providerId);
@@ -74,9 +81,20 @@ export default function PurchasePanel({ event }) {
     const pkg = packages.find((p) => p._id === pending.packageId);
     if (pkg) setSelected(pkg);
     setProviderId(pending.providerId);
+    setStep("pay");
     // Only a newly resumed reference should move the selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending?.refId]);
+
+  // Moving on replaces a long list or form: on a phone, bring the top of the panel back into view.
+  useEffect(() => {
+    if ((step === "pay" || submission) && card.current?.getBoundingClientRect().top < 80) {
+      card.current.scrollIntoView({ block: "start" });
+    }
+  }, [step, submission]);
+
+  // A buyer who sent a merchant transaction ID and came back sees where it stands.
+  useEffect(() => setSubmission(readSubmission(event._id)), [event._id]);
 
   // Lumicash: confirm the wallet holder once the number looks complete.
   useEffect(() => {
@@ -98,10 +116,20 @@ export default function PurchasePanel({ event }) {
 
   function choose(pkg) {
     if (!payment.reset()) return;
-    const next = pickProvider(providers, pkg.currency || "BIF", providerId).provider;
-    if (next?.id !== provider?.id) setPhone("");
+    if ((pkg.currency || "BIF") !== currency) {
+      setPhone("");
+      setProviderId(null);
+    }
     setSelected(pkg);
     setQuantity(1);
+    setFormError(null);
+  }
+
+  function changeTicket() {
+    if (!payment.reset()) return;
+    setStep("pick");
+    setProviderId(null);
+    setPhone("");
     setFormError(null);
   }
 
@@ -128,11 +156,29 @@ export default function PurchasePanel({ event }) {
   }
 
   const total = selected ? selected.price * quantity : 0;
+  const price = `${total.toLocaleString()} ${currency}`;
   const finished = payment.status && payment.status !== "pending";
   const logo = provider && LOGOS[provider.id];
+  // A payment already under way, or finished, belongs to the second step whatever was on screen.
+  const paying = Boolean(selected) && (step === "pay" && !closed || Boolean(pending) || Boolean(payment.status) || payment.busy || payment.unknownOutcome);
+  const noMethod = selected && !providersLoading && options.length === 0 && (
+    providersError
+      ? <div className="notice-bad">Online payment is temporarily unavailable. Please try again later.</div>
+      : <div className="notice-warn">Online payment is not available for tickets priced in {currency}.</div>
+  );
+  const seats = selected ? Math.max(1, Math.min(6, typeof selected.remaining === "number" ? selected.remaining : 6)) : 1;
+
+  if (submission) {
+    return (
+      <div ref={card} className="card scroll-mt-24 p-5 space-y-5">
+        <h2 className="font-display font-medium text-lg">Tickets</h2>
+        <MerchantStatus event={event} submission={submission} onClose={() => { setSubmission(null); setStep("pick"); }} />
+      </div>
+    );
+  }
 
   return (
-    <div className="card p-5 space-y-5">
+    <div ref={card} className="card scroll-mt-24 p-5 space-y-5">
       <div className="space-y-3">
         <h2 className="font-display font-medium text-lg">Tickets</h2>
         {state === "past" && <div className="notice-warn">This event has ended. Tickets are no longer on sale.</div>}
@@ -142,57 +188,91 @@ export default function PurchasePanel({ event }) {
         {state === "postponed" && (
           <div className="notice-warn">This event has been postponed. Tickets are not on sale until a new date is set.</div>
         )}
-        {!selected && buyable.length > 1 && <p className="text-sm text-ink-soft">Choose a ticket to continue.</p>}
-        <div className="grid gap-2" role="radiogroup" aria-label="Ticket package">
-          {packages.map((pkg) => {
-            const active = selected?._id === pkg._id || (selected && !pkg._id && selected.title === pkg.title);
-            const disabled = closed || pkg.soldOut || locked;
-            const fewLeft = typeof pkg.remaining === "number" && pkg.remaining > 0 && pkg.remaining <= 10;
-            return (
-              <button
-                key={pkg._id || pkg.title}
-                type="button"
-                role="radio"
-                aria-checked={Boolean(active)}
-                disabled={disabled}
-                onClick={() => choose(pkg)}
-                className={`flex items-center justify-between gap-3 rounded-[var(--radius-control)] px-4 py-3 text-left ring-1 transition-colors cursor-pointer ${
-                  active ? "ring-2 ring-brand bg-brand-soft" : "ring-line hover:ring-brand/60"
-                } disabled:opacity-50 disabled:cursor-not-allowed`}
-              >
-                <span className="flex min-w-0 items-center gap-3 font-medium">
-                  {!closed && (
-                    <span aria-hidden="true" className={`size-4.5 shrink-0 rounded-full bg-surface ${active ? "border-[5px] border-brand" : "border-2 border-ink-soft/40"}`} />
-                  )}
-                  {pkg.title}
-                </span>
-                <span className="flex items-center gap-2">
-                  {pkg.soldOut && <span className="chip-muted">Sold out</span>}
-                  {!pkg.soldOut && fewLeft && <span className="chip-warn">{pkg.remaining} left</span>}
-                  <span className="font-display font-semibold tabular-nums whitespace-nowrap">
-                    {pkg.price?.toLocaleString()} {pkg.currency || "BIF"}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        {paying ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] bg-brand-soft px-4 py-3">
+            <div className="min-w-0">
+              <div className="font-medium break-words">{quantity} × {selected.title}</div>
+              <div className="font-display font-semibold text-lg tabular-nums">{price}</div>
+            </div>
+            {!locked && !payment.status && <button type="button" className="btn-ghost btn-sm" onClick={changeTicket}>Change</button>}
+          </div>
+        ) : (
+          <>
+            {!selected && buyable.length > 1 && <p className="text-sm text-ink-soft">Choose a ticket to continue.</p>}
+            <div className="grid gap-2" role="radiogroup" aria-label="Ticket package">
+              {packages.map((pkg) => {
+                const active = selected?._id === pkg._id || (selected && !pkg._id && selected.title === pkg.title);
+                const disabled = closed || pkg.soldOut || locked;
+                const fewLeft = typeof pkg.remaining === "number" && pkg.remaining > 0 && pkg.remaining <= 10;
+                return (
+                  <button
+                    key={pkg._id || pkg.title}
+                    type="button"
+                    role="radio"
+                    aria-checked={Boolean(active)}
+                    disabled={disabled}
+                    onClick={() => choose(pkg)}
+                    className={`flex items-center justify-between gap-3 rounded-[var(--radius-control)] px-4 py-3 text-left ring-1 transition-colors cursor-pointer ${
+                      active ? "ring-2 ring-brand bg-brand-soft" : "ring-line hover:ring-brand/60"
+                    } disabled:opacity-50 disabled:cursor-not-allowed`}
+                  >
+                    <span className="flex min-w-0 items-center gap-3 font-medium">
+                      {!closed && (
+                        <span aria-hidden="true" className={`size-4.5 shrink-0 rounded-full bg-surface ${active ? "border-[5px] border-brand" : "border-2 border-ink-soft/40"}`} />
+                      )}
+                      {pkg.title}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {pkg.soldOut && <span className="chip-muted">Sold out</span>}
+                      {!pkg.soldOut && fewLeft && <span className="chip-warn">{pkg.remaining} left</span>}
+                      <span className="font-display font-semibold tabular-nums whitespace-nowrap">
+                        {pkg.price?.toLocaleString()} {pkg.currency || "BIF"}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
 
-      {selected && !finished && providersLoading && <Loader />}
-
-      {selected && !finished && !providersLoading && !provider && (
-        providersError
-          ? <div className="notice-bad">Online payment is temporarily unavailable. Please try again later.</div>
-          : <div className="notice-warn">Online payment is not available for tickets priced in {currency}.</div>
+      {!paying && selected && !closed && (
+        <div className="space-y-4">
+          {noMethod || (
+            <>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <label htmlFor="qty" className="label">Tickets</label>
+                  <select id="qty" className="input w-20" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))}>
+                    {Array.from({ length: seats }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="text-right">
+                  <div className="text-sm text-ink-soft">Total</div>
+                  <div className="font-display font-semibold text-lg tabular-nums">{price}</div>
+                </div>
+              </div>
+              <button type="button" className="btn-primary btn-lg w-full" disabled={providersLoading} onClick={() => setStep("pay")}>
+                Pay {price}
+              </button>
+            </>
+          )}
+        </div>
       )}
 
-      {selected && !finished && provider && (
-        <form onSubmit={submit} className="space-y-4" aria-busy={locked}>
-          {options.length > 1 && (
-            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Payment method">
+      {paying && !finished && providersLoading && <Loader />}
+      {paying && !finished && noMethod}
+
+      {paying && !finished && !providersLoading && options.length > 0 && (
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div id="method-label" className="label">Choose how to pay</div>
+            <div className="grid gap-2" role="radiogroup" aria-labelledby="method-label">
               {options.map((p) => {
-                const active = p.id === provider.id;
+                const active = p.id === provider?.id;
                 return (
                   <button
                     key={p.id}
@@ -205,69 +285,68 @@ export default function PurchasePanel({ event }) {
                       active ? "ring-2 ring-brand bg-brand-soft" : "ring-line hover:ring-brand/60"
                     } disabled:opacity-50 disabled:cursor-not-allowed`}
                   >
+                    <span aria-hidden="true" className={`size-4.5 shrink-0 rounded-full bg-surface ${active ? "border-[5px] border-brand" : "border-2 border-ink-soft/40"}`} />
                     {LOGOS[p.id] && <ProviderLogo id={p.id} />}
-                    <span className="text-sm font-medium leading-tight">{p.label}</span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium leading-tight">{p.label}</span>
+                      {p.note && <span className="block text-xs text-ink-soft">{p.note}</span>}
+                    </span>
                   </button>
                 );
               })}
             </div>
+          </div>
+
+          {provider?.instructions && (
+            <MerchantForm key={`${selected._id}-${quantity}`} event={event} pkg={selected} quantity={quantity} provider={provider} onSubmitted={setSubmission} />
           )}
-          <div className="grid grid-cols-[1fr_auto] gap-3 items-end">
-            <div>
-              <label htmlFor="tel" className="label">Enter a telephone number for payment</label>
-              <div className="relative">
-                {phoneRule && (
-                  <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+{phoneRule.countryCode}</span>
-                )}
-                <input
-                  id="tel"
-                  type="tel"
-                  inputMode="numeric"
-                  className={`input ${phoneRule ? "pl-14" : ""}`}
-                  placeholder={PLACEHOLDERS[provider?.id] || ""}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  disabled={locked}
-                />
+
+          {provider && !provider.instructions && (
+            <form onSubmit={submit} className="space-y-4" aria-busy={locked}>
+              <div>
+                <label htmlFor="tel" className="label">Enter a telephone number for payment</label>
+                <div className="relative">
+                  {phoneRule && (
+                    <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+{phoneRule.countryCode}</span>
+                  )}
+                  <input
+                    id="tel"
+                    type="tel"
+                    inputMode="numeric"
+                    className={`input ${phoneRule ? "pl-14" : ""}`}
+                    placeholder={PLACEHOLDERS[provider.id] || ""}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    disabled={locked}
+                  />
+                </div>
               </div>
-            </div>
-            <div>
-              <label htmlFor="qty" className="label">Tickets</label>
-              <select id="qty" className="input w-20" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} disabled={locked}>
-                {Array.from({ length: Math.max(1, Math.min(6, typeof selected.remaining === "number" ? selected.remaining : 6)) }, (_, i) => i + 1).map((n) => (
-                  <option key={n} value={n}>{n}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="buyerName" className="label">Name (optional)</label>
-              <input id="buyerName" className="input" value={name} onChange={(e) => setName(e.target.value)} disabled={locked} autoComplete="name" />
-            </div>
-            <div>
-              <label htmlFor="buyerEmail" className="label">Email for a copy (optional)</label>
-              <input id="buyerEmail" type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} disabled={locked} autoComplete="email" />
-            </div>
-          </div>
-          {needsLookup && lookup.checking && <p className="text-sm text-ink-soft">Checking the wallet holder…</p>}
-          {needsLookup && holderConfirmed && lookup.name && <p className="text-sm">Wallet holder: <span className="font-semibold">{lookup.name}</span></p>}
-          {needsLookup && holderConfirmed && !lookup.name && <p className="text-sm">Wallet found</p>}
-          {needsLookup && !lookup.checking && !lookup.ok && lookup.reason && <div className="notice-bad">{lookup.reason}</div>}
-          {formError && <div role="alert" className="notice-bad">{formError}</div>}
-          {payment.error && <div role="alert" className="notice-bad">{payment.error}</div>}
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-ink-soft">Total</span>
-            <span className="font-display font-semibold text-lg tabular-nums">{total.toLocaleString()} {currency}</span>
-          </div>
-          {!locked && (
-            <button type="submit" className="btn-primary btn-lg w-full !whitespace-normal" disabled={needsLookup && !holderConfirmed}>
-              {logo && <ProviderLogo id={provider.id} />}
-              Pay {total.toLocaleString()} {currency}
-              {needsLookup && phoneRule && ` from +${phoneRule.countryCode} ${digits}`}
-            </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="buyerName" className="label">Name (optional)</label>
+                  <input id="buyerName" className="input" value={name} onChange={(e) => setName(e.target.value)} disabled={locked} autoComplete="name" />
+                </div>
+                <div>
+                  <label htmlFor="buyerEmail" className="label">Email for a copy (optional)</label>
+                  <input id="buyerEmail" type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} disabled={locked} autoComplete="email" />
+                </div>
+              </div>
+              {needsLookup && lookup.checking && <p className="text-sm text-ink-soft">Checking the wallet holder…</p>}
+              {needsLookup && holderConfirmed && lookup.name && <p className="text-sm">Wallet holder: <span className="font-semibold">{lookup.name}</span></p>}
+              {needsLookup && holderConfirmed && !lookup.name && <p className="text-sm">Wallet found</p>}
+              {needsLookup && !lookup.checking && !lookup.ok && lookup.reason && <div className="notice-bad">{lookup.reason}</div>}
+              {formError && <div role="alert" className="notice-bad">{formError}</div>}
+              {payment.error && <div role="alert" className="notice-bad">{payment.error}</div>}
+              {!locked && (
+                <button type="submit" className="btn-primary btn-lg w-full !whitespace-normal" disabled={needsLookup && !holderConfirmed}>
+                  {logo && <ProviderLogo id={provider.id} />}
+                  Pay {price}
+                  {needsLookup && phoneRule && ` from +${phoneRule.countryCode} ${digits}`}
+                </button>
+              )}
+            </form>
           )}
-        </form>
+        </div>
       )}
 
       {!finished && payment.busy && !resolveFirst && (
@@ -324,6 +403,7 @@ export default function PurchasePanel({ event }) {
               ))}
             </div>
           )}
+          {!closed && <button type="button" onClick={() => { payment.startOver(); setStep("pick"); setProviderId(null); }} className="btn-ghost btn-sm">Buy another ticket</button>}
         </div>
       )}
 

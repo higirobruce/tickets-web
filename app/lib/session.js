@@ -63,7 +63,7 @@ export function clearSession(reason) {
 
 /** Where a freshly logged-in user belongs. */
 export function homeFor(user) {
-  return user?.role === "staff" ? "/scan" : "/organiser";
+  return user?.role === "staff" ? "/scan" : user?.role === "agent" ? "/agent" : "/organiser";
 }
 
 export function authHeaders() {

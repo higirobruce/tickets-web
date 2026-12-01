@@ -50,7 +50,7 @@ export default async function EventPage({ params }) {
           <dl className="grid sm:grid-cols-3 gap-3 text-sm">
             <div className="card p-4"><dt className="text-ink-soft">Date and time</dt><dd className="font-medium">{formatRange(event.date, endOf(event))}</dd></div>
             <div className="card p-4"><dt className="text-ink-soft">Venue</dt><dd className="font-medium">{event.location}</dd></div>
-            <div className="card p-4"><dt className="text-ink-soft">Payment</dt><dd className="font-medium"><PaymentMethods /></dd></div>
+            <div className="card p-4"><dt className="text-ink-soft">Accepted payment methods</dt><dd className="font-medium"><PaymentMethods /></dd></div>
           </dl>
         </section>
         <div className="lg:sticky lg:top-24">

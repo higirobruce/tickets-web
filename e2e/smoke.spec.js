@@ -86,6 +86,9 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
   await expect(page.getByText("Choose a ticket to continue.")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Pay / })).toHaveCount(0);
   await page.getByRole("radio", { name: /VIP/ }).click();
+  await page.getByRole("button", { name: "Pay 20,000 BIF" }).click();
+  // The tickets give way to the payment: one method here, so it is already chosen
+  await expect(page.getByRole("radio", { name: /VIP/ })).toHaveCount(0);
   await page.getByLabel("Enter a telephone number for payment").fill("79 123 456");
   await page.getByRole("button", { name: /^Pay / }).click();
 
@@ -213,7 +216,7 @@ test("gate staff created by an organiser can admit a ticket from the scan page",
   const staffEmail = `gate-${suffix}@example.com`;
   const created = await request.post(`${API}/users/staff`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { firstName: "Gate", email: staffEmail, password: "gate-pass-1" },
+    data: { firstName: "Gate", email: staffEmail, password: "gate-pass-1", events: [event._id] },
   });
   expect(created.ok()).toBeTruthy();
 

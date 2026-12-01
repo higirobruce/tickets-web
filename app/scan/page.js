@@ -5,6 +5,7 @@ import Admin from "../admin/page";
 import QrScanner from "../components/QrScanner";
 import AuthShell from "../components/AuthShell";
 import { eventTime } from "../lib/format";
+import { isOver } from "../lib/events";
 import { ticketRef } from "../lib/tickets";
 import { api } from "../lib/api";
 import { getSession, onSessionChange } from "../lib/session";
@@ -20,12 +21,18 @@ export default function ScanPage() {
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState([]);
   const clearTimer = useRef(null);
+  const [assigned, setAssigned] = useState(null); // gate staff: the events they may admit
 
   useEffect(() => {
     const read = () => setUser(getSession()?.user || null);
     read();
     return onSessionChange(read);
   }, []);
+
+  useEffect(() => {
+    if (user?.role !== "staff") return setAssigned(null);
+    api.get("/events/assigned").then((list) => setAssigned(list.filter((e) => !isOver(e)))).catch(() => setAssigned(null));
+  }, [user]);
 
   async function admit(code) {
     if (busy) return;
@@ -72,6 +79,12 @@ export default function ScanPage() {
         <h1 className="font-display font-medium text-2xl">Scan tickets</h1>
         <span className="text-xs text-ink-soft truncate pl-3">{user.email}</span>
       </div>
+
+      {assigned && (assigned.length ? (
+        <p className="text-sm text-ink-soft">Your events: <span className="font-medium text-ink">{assigned.map((e) => e.title).join(", ")}</span></p>
+      ) : (
+        <div className="notice-warn">You are not assigned to any upcoming event. Ask your organiser or the admin to add you.</div>
+      ))}
 
       <div className="relative">
         <QrScanner onCode={admit} paused={Boolean(result)} />

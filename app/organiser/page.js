@@ -25,7 +25,7 @@ export default function MyEvents() {
           {user?.organisation && <div className="text-sm text-ink-soft">{user.organisation}</div>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/organiser/staff" className="btn-ghost">Gate staff</Link>
+          <Link href="/organiser/staff" className="btn-ghost">{user?.role === "admin" ? "Gate staff and agents" : "Gate staff"}</Link>
           <Link href="/scan" className="btn-ghost">Scan</Link>
           <Link href="/organiser/events/new" className="btn-primary">New event</Link>
         </div>

@@ -24,10 +24,11 @@ export default function OrganiserGuard({ children }) {
       </AuthShell>
     );
   }
-  if (user.role === "staff") {
+  if (user.role === "staff" || user.role === "agent") {
+    const gate = user.role === "staff";
     return (
-      <Message title="Organisers only" text="Gate staff accounts do not manage events. Ask the platform admin to make you an organiser.">
-        <Link href="/scan" className="btn-primary">Scan tickets</Link>
+      <Message title="Organisers only" text={`${gate ? "Gate staff" : "Agent"} accounts do not manage events.`}>
+        <Link href={gate ? "/scan" : "/agent"} className="btn-primary">{gate ? "Scan tickets" : "Merchant payments"}</Link>
       </Message>
     );
   }

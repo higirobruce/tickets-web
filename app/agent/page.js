@@ -1,0 +1,314 @@
+"use client";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import Admin from "../admin/page";
+import AuthShell from "../components/AuthShell";
+import Message from "../components/Message";
+import Loader from "../components/Loader";
+import { api } from "../lib/api";
+import { getSession, onSessionChange } from "../lib/session";
+import { saleState } from "../lib/events";
+import { eventTime } from "../lib/format";
+import { localNumber, isMobile, MOBILE_HINT, COUNTRY_CODE } from "../lib/phone";
+
+const REFRESH_MS = 30000;
+const money = (amount, currency) => `${Number(amount).toLocaleString()} ${currency || "BIF"}`;
+const when = (value) => eventTime(value).format("D MMM, HH:mm");
+const STATUS = {
+  SUCCESSFUL: { label: "Confirmed", chip: "chip-ok" },
+  FAILED: { label: "Rejected", chip: "chip-bad" },
+  EXPIRED: { label: "Released", chip: "chip-muted" },
+};
+
+/** One payment waiting: what to look for in the merchant records, then approve or reject. */
+function Waiting({ payment, onDone }) {
+  const [amount, setAmount] = useState("");
+  const [state, setState] = useState({ busy: false, error: null });
+
+  async function decide(action, body) {
+    setState({ busy: true, error: null });
+    try {
+      const res = await api.post(`/agent/payments/${payment.refId}/${action}`, body);
+      onDone(action === "approve"
+        ? `Confirmed ${payment.transactionId}. ${res.tickets?.length || 0} ticket(s) sent by SMS to +${payment.phone}.`
+        : `Rejected ${payment.transactionId}. The buyer has been told by SMS.`);
+    } catch (err) {
+      setState({ busy: false, error: `${err.message || err}` });
+      if (err.status === 409) onDone(null);
+    }
+  }
+
+  function approve(e) {
+    e.preventDefault();
+    if (!amount) return setState({ busy: false, error: "Type the amount shown in the merchant records." });
+    decide("approve", { amount: Number(amount) });
+  }
+
+  const reject = () =>
+    window.confirm(`Reject transaction ${payment.transactionId}? No ticket is issued and the seats go back on sale.`) && decide("reject", {});
+  // Approved already, but the tickets did not come out: only finishing it is left.
+  const stuck = Boolean(payment.issueError);
+
+  return (
+    <article aria-label={`Payment ${payment.transactionId}`} className="card p-5 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs text-ink-soft">Transaction ID</div>
+          <div className="font-display font-semibold text-2xl break-all select-all">{payment.transactionId}</div>
+        </div>
+        <div className="text-right">
+          <div className="text-xs text-ink-soft">Amount due</div>
+          <div className="font-display font-semibold text-2xl tabular-nums">{money(payment.amount, payment.currency)}</div>
+        </div>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+        <div><dt className="text-ink-soft">Paid from</dt><dd className="font-medium tabular-nums">+{payment.phone}</dd></div>
+        <div><dt className="text-ink-soft">Event</dt><dd className="font-medium break-words">{payment.event?.title}</dd></div>
+        <div><dt className="text-ink-soft">Tickets</dt><dd className="font-medium">{payment.quantity} × {payment.package}</dd></div>
+        <div><dt className="text-ink-soft">Sent</dt><dd className="font-medium">{when(payment.createdAt)}{payment.buyer ? ` by ${payment.buyer}` : ""}</dd></div>
+      </dl>
+      {stuck && <div className="notice-warn">This payment was confirmed but its tickets were not issued. Type the amount and confirm again.</div>}
+      <form onSubmit={approve} className="flex flex-wrap items-end gap-3">
+        <div className="flex-1 min-w-40">
+          <label htmlFor={`amount-${payment.refId}`} className="label">Amount received ({payment.currency})</label>
+          <input id={`amount-${payment.refId}`} type="number" min="0" inputMode="numeric" className="input" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </div>
+        <button type="submit" className="btn-primary" disabled={state.busy}>{state.busy ? "Working..." : "Confirm and send ticket"}</button>
+        {!stuck && <button type="button" className="btn-ghost" disabled={state.busy} onClick={reject}>Reject</button>}
+      </form>
+      {state.error && <div role="alert" className="notice-bad">{state.error}</div>}
+    </article>
+  );
+}
+
+const BLANK = { event: "", pkg: "", quantity: 1, phone: "", name: "", transactionId: "", amount: "" };
+
+/** For a buyer who called or came in: record the payment the agent has seen, and send the ticket. */
+function Register({ onDone }) {
+  const [events, setEvents] = useState(null);
+  const [form, setForm] = useState(BLANK);
+  const [state, setState] = useState({ busy: false, error: null });
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+
+  useEffect(() => {
+    api.get("/events/assigned")
+      .then((list) => setEvents(list.filter((e) => e.published !== false && !e.offSale && saleState(e) === "on-sale")))
+      .catch((err) => setState({ busy: false, error: `${err.message || err}` }));
+  }, []);
+
+  if (!events) return state.error ? <div className="notice-bad">{state.error}</div> : <Loader />;
+  if (!events.length) return <div className="card p-6 text-sm text-ink-soft">None of your events is selling tickets at the moment.</div>;
+
+  const event = events.find((e) => e._id === form.event);
+  const packages = (event?.packages || []).filter((p) => !p.soldOut && (p.currency || "BIF") === "BIF");
+  const pkg = packages.find((p) => p._id === form.pkg);
+  const due = pkg ? pkg.price * Number(form.quantity) : null;
+
+  async function submit(e) {
+    e.preventDefault();
+    const fail = (error) => setState({ busy: false, error });
+    const phone = localNumber(form.phone);
+    if (!pkg) return fail("Choose the event and the ticket.");
+    if (!isMobile(phone)) return fail(MOBILE_HINT);
+    if (!form.transactionId.trim()) return fail("Enter the transaction ID from the merchant records.");
+    if (Number(form.amount) !== due) return fail(`The amount received must be exactly ${money(due)}.`);
+    if (!window.confirm(`Have you seen ${money(due)} for transaction ${form.transactionId.trim()} in the merchant records? The ticket is sent at once.`)) return;
+    setState({ busy: true, error: null });
+    try {
+      const res = await api.post("/agent/register", {
+        eventId: event._id, packageId: pkg._id, quantity: Number(form.quantity), phone,
+        transactionId: form.transactionId, amount: Number(form.amount), buyer: { name: form.name.trim() || undefined },
+      });
+      setForm({ ...BLANK, event: form.event });
+      setState({ busy: false, error: null });
+      onDone(`Recorded. ${res.tickets?.length || 0} ticket(s) sent by SMS to +${COUNTRY_CODE} ${phone}.`);
+    } catch (err) {
+      fail(`${err.message || err}`);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} aria-label="Register a buyer" className="card p-5 grid gap-3 sm:grid-cols-2">
+      <div className="sm:col-span-2">
+        <label htmlFor="r-event" className="label">Event</label>
+        <select id="r-event" className="input" value={form.event} onChange={(e) => setForm({ ...form, event: e.target.value, pkg: "" })}>
+          <option value="">Choose an event</option>
+          {events.map((e) => <option key={e._id} value={e._id}>{e.title} · {eventTime(e.date).format("D MMM")}</option>)}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="r-pkg" className="label">Ticket</label>
+        <select id="r-pkg" className="input" value={form.pkg} onChange={set("pkg")} disabled={!event}>
+          <option value="">Choose a ticket</option>
+          {packages.map((p) => <option key={p._id} value={p._id}>{p.title} · {money(p.price, p.currency)}</option>)}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="r-qty" className="label">How many</label>
+        <select id="r-qty" className="input" value={form.quantity} onChange={set("quantity")}>
+          {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="r-phone" className="label">Buyer&apos;s phone</label>
+        <div className="relative">
+          <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+{COUNTRY_CODE}</span>
+          <input id="r-phone" type="tel" inputMode="numeric" className="input pl-14" value={form.phone} onChange={set("phone")} />
+        </div>
+      </div>
+      <div><label htmlFor="r-name" className="label">Buyer&apos;s name (optional)</label><input id="r-name" className="input" value={form.name} onChange={set("name")} /></div>
+      <div>
+        <label htmlFor="r-txn" className="label">Transaction ID</label>
+        <input id="r-txn" className="input" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={60} value={form.transactionId} onChange={set("transactionId")} />
+      </div>
+      <div>
+        <label htmlFor="r-amount" className="label">Amount received (BIF)</label>
+        <input id="r-amount" type="number" min="0" inputMode="numeric" className="input" value={form.amount} onChange={set("amount")} />
+        {due !== null && <p className="mt-1 text-xs text-ink-soft">Amount due: {money(due)}</p>}
+      </div>
+      {state.error && <div role="alert" className="notice-bad sm:col-span-2">{state.error}</div>}
+      <div className="sm:col-span-2"><button type="submit" className="btn-primary" disabled={state.busy}>{state.busy ? "Working..." : "Record and send ticket"}</button></div>
+    </form>
+  );
+}
+
+/** What was decided: totals for each person, to set against the merchant records, then every payment. */
+function Done({ data, isAdmin }) {
+  if (!data) return <Loader />;
+  const { payments, totals = [] } = data;
+  return (
+    <div className="space-y-5">
+      {totals.length > 0 && (
+        <div className="card overflow-x-auto">
+          <table className="data-table">
+            <thead><tr><th>{isAdmin ? "Confirmed by" : "Your confirmations"}</th><th className="num">Payments</th><th className="num">Entered directly</th><th className="num">Amount</th></tr></thead>
+            <tbody>
+              {totals.map((t) => (
+                <tr key={`${t.name}-${t.currency}`}>
+                  <td className="font-medium">{t.name}</td>
+                  <td className="num">{t.payments}</td>
+                  <td className="num">{t.direct}</td>
+                  <td className="num nowrap">{money(t.amount, t.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {payments.length === 0 ? (
+        <div className="card p-6 text-sm text-ink-soft">Nothing has been confirmed or rejected yet.</div>
+      ) : (
+        <div className="card overflow-x-auto">
+          <table className="data-table">
+            <thead><tr><th>Transaction ID</th><th>Result</th><th className="num">Amount</th><th>By</th><th>When</th><th>Phone</th><th>Event</th><th>Tickets</th></tr></thead>
+            <tbody>
+              {payments.map((p) => (
+                <tr key={p.refId}>
+                  <td className="font-medium nowrap">{p.transactionId}</td>
+                  <td className="nowrap">
+                    <span className={STATUS[p.status]?.chip || "chip-muted"}>{STATUS[p.status]?.label || p.status}</span>
+                    {p.direct && <span className="chip-muted ml-1">Direct</span>}
+                  </td>
+                  <td className="num nowrap">{money(p.amount, p.currency)}</td>
+                  <td className="nowrap">{p.decidedBy || "—"}</td>
+                  <td className="nowrap text-ink-soft">{p.decidedAt ? when(p.decidedAt) : "—"}</td>
+                  <td className="nowrap tabular-nums">+{p.phone}</td>
+                  <td className="min-w-40">{p.event?.title}</td>
+                  <td className="nowrap">{p.tickets.join(", ") || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Desk({ user }) {
+  const [tab, setTab] = useState("waiting");
+  const [waiting, setWaiting] = useState(null);
+  const [done, setDone] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [error, setError] = useState(null);
+
+  const loadWaiting = () =>
+    api.get("/agent/payments").then((res) => { setWaiting(res.payments); setError(null); }).catch((err) => setError(`${err.message || err}`));
+  const loadDone = () =>
+    api.get("/agent/payments?view=done").then(setDone).catch((err) => setError(`${err.message || err}`));
+
+  useEffect(() => {
+    loadWaiting();
+    const timer = setInterval(loadWaiting, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (tab === "done") loadDone();
+  }, [tab]);
+
+  const finished = (message) => {
+    if (message) setNotice(message);
+    loadWaiting();
+  };
+  const tabs = [["waiting", `Waiting${waiting ? ` (${waiting.length})` : ""}`], ["register", "Register a buyer"], ["done", "Done"]];
+
+  return (
+    <main className="page py-8 space-y-6 !max-w-5xl">
+      <div className="space-y-1">
+        <h1 className="page-title">Merchant payments</h1>
+        <p className="text-sm text-ink-soft">
+          Confirm a payment only after you have found its transaction ID, amount and phone number in the TikMoney merchant records. A screenshot or message shown by a buyer is not proof.
+        </p>
+      </div>
+      <div role="tablist" aria-label="Merchant payments" className="flex flex-wrap gap-2">
+        {tabs.map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "btn-primary btn-sm" : "btn-ghost btn-sm"} onClick={() => { setTab(id); setNotice(null); }}>{label}</button>
+        ))}
+        {tab === "waiting" && <button type="button" className="btn-ghost btn-sm ml-auto" onClick={loadWaiting}>Refresh</button>}
+      </div>
+      {notice && <div role="status" className="notice-ok">{notice}</div>}
+      {error && <div role="alert" className="notice-bad">{error}</div>}
+
+      {tab === "waiting" && (
+        !waiting ? !error && <Loader /> : waiting.length === 0 ? (
+          <div className="card p-6 text-sm text-ink-soft">
+            No payments are waiting{user.role === "agent" ? " on your events" : ""}. This list refreshes by itself.
+          </div>
+        ) : (
+          <div className="space-y-4">{waiting.map((p) => <Waiting key={p.refId} payment={p} onDone={finished} />)}</div>
+        )
+      )}
+      {tab === "register" && <Register onDone={finished} />}
+      {tab === "done" && <Done data={done} isAdmin={user.role === "admin"} />}
+    </main>
+  );
+}
+
+/** Where agents (on their events) and admins (on all) handle merchant code payments. */
+export default function AgentPage() {
+  const [user, setUser] = useState(undefined);
+
+  useEffect(() => {
+    const read = () => setUser(getSession()?.user || null);
+    read();
+    return onSessionChange(read);
+  }, []);
+
+  if (user === undefined) return null;
+  if (!user) {
+    return (
+      <AuthShell>
+        <p className="text-sm text-ink-soft">Agents: log in to confirm payments.</p>
+        <Admin dashboard={false} onLogin={(u) => setUser(u)} />
+      </AuthShell>
+    );
+  }
+  if (user.role !== "agent" && user.role !== "admin") {
+    return (
+      <Message title="Agents only" text="This page is for agents who confirm merchant code payments.">
+        <Link href="/" className="btn-primary">Back to events</Link>
+      </Message>
+    );
+  }
+  return <Desk user={user} />;
+}

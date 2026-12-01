@@ -9,19 +9,22 @@ import AccountMenu, { AccountSection } from "./AccountMenu";
 
 /**
  * Each account sees what is its own. Visitors and the platform admin get the public list of events;
- * organisers get only their events, and gate staff only the scanner.
+ * organisers get only their events, gate staff only the scanner, and agents only their desk.
  */
 function linksFor(user) {
   const events = { href: "/#events", label: "Events", button: true };
   if (!user) return [events, { href: "/admin", label: "Log in" }, { href: "/signup", label: "Sell tickets" }];
   const scan = { href: "/scan", label: "Scan" };
   if (user.role === "staff") return [scan];
+  const desk = { href: "/agent", label: "Merchant payments" };
+  if (user.role === "agent") return [desk];
   if (user.role !== "admin") return [{ href: "/organiser", label: "My events" }, scan];
   return [
     events,
     { href: "/organiser", label: "All events" },
     { href: "/admin/platform", label: "Platform" },
     { href: "/admin/payments", label: "Payments" },
+    { href: "/agent", label: "Merchant" },
     scan,
   ];
 }

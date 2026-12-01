@@ -56,7 +56,7 @@ export default function Admin({ onLogin, dashboard = true }) {
     <form className="card p-6 sm:p-8 space-y-4 w-full max-w-md" onSubmit={login}>
       <div className="space-y-1">
         <h1 className="font-display font-medium text-2xl">Log in</h1>
-        <p className="text-sm text-ink-soft">For organisers, gate staff and admins.</p>
+        <p className="text-sm text-ink-soft">For organisers, gate staff, agents and admins.</p>
       </div>
       <div>
         <label htmlFor="email" className="label">Your username</label>
