@@ -48,6 +48,7 @@
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    .float-slow { animation: none !important; }
   }
 }
 
@@ -99,10 +100,17 @@
   /* Adding a second animation on hover replays the bounce without restarting the first one on leaving. */
   .hop:hover img:not([aria-hidden]) { animation: hop 1.4s ease-in-out calc(0.5s + var(--delay, 0ms)), hop-again 1.4s ease-in-out; }
 
+  /* The poster on an event page drifts up and down a little, slowly, to catch the eye. */
+  .float-slow { animation: float-slow 7s ease-in-out infinite; }
+
   .live-card > article { transition: translate 0.3s ease, box-shadow 0.3s ease; }
   .live-card > article:hover { translate: 0 -6px; box-shadow: 0 20px 40px -20px rgb(45 10 63 / 0.45); }
 }
 
+@keyframes float-slow {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  50% { translate: 0 -10px; rotate: 0.6deg; }
+}
 @keyframes rise { from { opacity: 0; translate: 0 32px; } to { opacity: 1; translate: 0 0; } }
 /* It shrinks a little as it jumps, so the top of the poster stays inside its frame. */
 @keyframes hop {
