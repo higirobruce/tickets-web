@@ -56,6 +56,7 @@ export default function usePayment(event, eventPackage, provider) {
   const [error, setError] = useState(null);
   const [tickets, setTickets] = useState([]);
   const [sentTo, setSentTo] = useState(null); // where the tickets' SMS went, with the middle hidden
+  const [emailedTo, setEmailedTo] = useState(null); // where the email copy went, likewise
   const [busy, setBusyState] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [testMode, setTestMode] = useState(false);
@@ -171,6 +172,7 @@ export default function usePayment(event, eventPackage, provider) {
     setTestMode(Boolean(body.mock));
     setTickets(body.tickets || []);
     setSentTo(body.sentTo || null);
+    setEmailedTo(body.emailedTo || null);
     setBusy(false);
     syncUnresolved();
   }
@@ -298,7 +300,7 @@ export default function usePayment(event, eventPackage, provider) {
   }
 
   return {
-    status, reason, error, tickets, sentTo, busy, timedOut, testMode, unresolved, unknownOutcome, uncertain,
+    status, reason, error, tickets, sentTo, emailedTo, busy, timedOut, testMode, unresolved, unknownOutcome, uncertain,
     pendingRef, refId: pendingRef?.refId || null,
     pay, lookup, checkAgain, reset, startOver,
   };

@@ -98,7 +98,7 @@ export default function TicketList({ event, refreshedAt }) {
                     </td>
                     <td className="nowrap text-ink-soft">{eventTime(t.createdAt).format("D MMM, HH:mm")}</td>
                     <td className="text-center">
-                      <button type="button" className="rounded-full p-1.5 text-brand hover:bg-brand-soft" title="Preview SMS" aria-label={`Preview SMS for ${ticketRef(t)}`} onClick={() => setPreviewing(t)}>
+                      <button type="button" className="rounded-full p-1.5 text-brand hover:bg-brand-soft" title="SMS and email" aria-label={`SMS and email for ${ticketRef(t)}`} onClick={() => setPreviewing(t)}>
                         <EyeIcon className="size-5" aria-hidden="true" />
                       </button>
                     </td>

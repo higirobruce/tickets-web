@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { api } from "../lib/api";
+import { validEmail } from "../lib/email";
 import { countryExample, countryHint, countryIso, countryName, countryOf, isMobileIn, readNumber } from "../lib/phone";
 
 const STATUS = {
@@ -9,6 +10,16 @@ const STATUS = {
   unrouted: "Not sent: there is no SMS route for this country's numbers.",
   none: "Not sent: no phone number was given for this ticket.",
 };
+
+/** What happened to the ticket's email, in a line. */
+function emailLine(email) {
+  const when = email.sentAt ? new Date(email.sentAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  if (!email.configured) return "Email is not set up on this server, so no emails are sent.";
+  if (email.status === "sent") return `Sent to ${email.to}${when ? ` on ${when}` : ""}.`;
+  if (email.status === "queued") return email.error ? `Could not send to ${email.to} yet (${email.error}). It will try again.` : `Waiting to be sent to ${email.to}.`;
+  if (email.status === "failed") return `Not delivered to ${email.to}: ${email.error || "the mail server refused it"}.${email.permanent ? " That address cannot receive email, so check it and send again." : ""}`;
+  return email.to ? `Not sent yet. The buyer gave ${email.to}.` : "Not sent: the buyer gave no email address.";
+}
 
 /** The message, with the ticket link picked out the way a phone shows it. */
 function Bubble({ text, link }) {
@@ -33,12 +44,29 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
   const [picked, setPicked] = useState(null);
   const [sending, setSending] = useState(false);
   const [sentNote, setSentNote] = useState(null);
+  const [mailTo, setMailTo] = useState("");
+  const [mailBusy, setMailBusy] = useState(false);
+  const [mailNote, setMailNote] = useState(null);
+  const [mailError, setMailError] = useState(null);
   const close = useRef(null);
   const key = ticket.code || ticket.number;
 
   useEffect(() => {
     api.get(`/events/${event}/tickets/${key}/sms`).then(setData).catch((err) => setError(`${err.message || err}`));
   }, [event, key]);
+
+  // An email still in the queue is looked at again every few seconds (for about half a minute), so the line says when it went.
+  const waiting = data?.email?.status === "queued";
+  const looks = useRef(0);
+  useEffect(() => {
+    if (!waiting) { looks.current = 0; return; }
+    if (looks.current >= 12) return;
+    const timer = setTimeout(() => {
+      looks.current += 1;
+      api.get(`/events/${event}/tickets/${key}/sms`).then((fresh) => setData((d) => (d ? { ...d, email: fresh.email } : d))).catch(() => {});
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [waiting, data?.email, event, key]);
 
   // Countries this server can send to; the form offers a choice only when there is more than one.
   const countries = data?.countries?.length ? data.countries : ["257"];
@@ -77,6 +105,27 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
     }
   }
 
+  async function resendEmail(e) {
+    e.preventDefault();
+    setMailError(null);
+    setMailNote(null);
+    const typed = mailTo.trim();
+    if (typed && !validEmail(typed)) return setMailError("That email address does not look right.");
+    if (!typed && !data.email?.to) return setMailError("This ticket has no email address. Enter one to send it to.");
+    setMailBusy(true);
+    try {
+      const res = await api.post(`/events/${event}/tickets/${key}/email`, typed ? { email: validEmail(typed) } : {});
+      setData((d) => ({ ...d, email: res }));
+      setMailTo("");
+      setMailNote(`Email queued for ${res.to}. It usually arrives within a minute.`);
+      onResent?.();
+    } catch (err) {
+      setMailError(`${err.message || err}`);
+    } finally {
+      setMailBusy(false);
+    }
+  }
+
   useEffect(() => {
     const before = document.activeElement;
     const scroll = document.body.style.overflow;
@@ -96,7 +145,7 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
       <div role="dialog" aria-modal="true" aria-labelledby="sms-title" className="card w-full max-w-md max-h-[92vh] overflow-y-auto p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id="sms-title" className="font-display font-medium text-lg">SMS preview</h2>
+            <h2 id="sms-title" className="font-display font-medium text-lg">Ticket delivery</h2>
             <p className="text-sm text-ink-soft">
               {data ? `Ticket ${data.ticket}${data.package ? ` · ${data.package}` : ""}` : "Loading..."}
             </p>
@@ -151,6 +200,27 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
                 {sending ? "Sending..." : other.trim() ? "Send to this number" : "Send SMS again"}
               </button>
             </form>
+
+            {data.email && (
+              <form onSubmit={resendEmail} aria-label="Send the email again" className="space-y-2 rounded-[var(--radius-control)] ring-1 ring-mist p-3">
+                <label htmlFor="resend-mail" className="label !mb-0">Email</label>
+                <p className={`text-xs ${data.email.status === "failed" ? "text-bad" : data.email.status === "sent" ? "text-ink-soft" : "text-warn"}`}>{emailLine(data.email)}</p>
+                {data.email.configured && (
+                  <>
+                    <input id="resend-mail" type="email" className="input" placeholder={data.email.to ? "Same address, or type another" : "Type the email address"} value={mailTo} onChange={(e) => setMailTo(e.target.value)} autoComplete="off" disabled={mailBusy || data.email.resends >= data.email.maxResends} />
+                    <p className="text-xs text-ink-soft">
+                      {data.email.to ? `Leave it empty to send to ${data.email.to}. An address typed here replaces it for this ticket.` : "The email has this ticket's QR code and link."}
+                      {data.email.resends > 0 && ` Sent again ${data.email.resends} of ${data.email.maxResends} times.`}
+                    </p>
+                    {mailNote && <div role="status" className="notice-ok">{mailNote}</div>}
+                    {mailError && <div role="alert" className="notice-bad">{mailError}</div>}
+                    <button type="submit" className="btn-secondary btn-sm" disabled={mailBusy || data.email.resends >= data.email.maxResends}>
+                      {mailBusy ? "Sending..." : mailTo.trim() ? "Send to this address" : "Send email again"}
+                    </button>
+                  </>
+                )}
+              </form>
+            )}
           </>
         )}
         {!data && !error && <div className="text-sm text-ink-soft">Building the message...</div>}

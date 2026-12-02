@@ -9,6 +9,8 @@ import Loader from "./Loader";
 import { MerchantForm, MerchantStatus, readSubmission } from "./MerchantPayment";
 import { MAX_TICKETS, saleState } from "../lib/events";
 import TicketPhoneField from "./TicketPhoneField";
+import EmailField from "./EmailField";
+import { validEmail } from "../lib/email";
 import useTicketPhone from "../hooks/useTicketPhone";
 import { ticketPath, ticketRef } from "../lib/tickets";
 import { localNumber } from "../lib/phone";
@@ -151,7 +153,7 @@ export default function PurchasePanel({ event }) {
       return;
     }
     if (needsLookup && !holderConfirmed) return;
-    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+    if (email.trim() && !validEmail(email)) {
       setFormError("That email address does not look right.");
       return;
     }
@@ -335,10 +337,7 @@ export default function PurchasePanel({ event }) {
                   <label htmlFor="buyerName" className="label">Name (optional)</label>
                   <input id="buyerName" className="input" value={name} onChange={(e) => setName(e.target.value)} disabled={locked} autoComplete="name" />
                 </div>
-                <div>
-                  <label htmlFor="buyerEmail" className="label">Email for a copy (optional)</label>
-                  <input id="buyerEmail" type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} disabled={locked} autoComplete="email" />
-                </div>
+                <EmailField id="buyerEmail" value={email} onChange={setEmail} disabled={locked} />
               </div>
               {needsLookup && lookup.checking && <p className="text-sm text-ink-soft">Checking the wallet holder…</p>}
               {needsLookup && holderConfirmed && lookup.name && <p className="text-sm">Wallet holder: <span className="font-semibold">{lookup.name}</span></p>}
@@ -403,7 +402,8 @@ export default function PurchasePanel({ event }) {
             Thank you. {payment.tickets.length > 1
               ? `Your ${payment.tickets.length} tickets are on their way by SMS, one message for each, so each can be forwarded.`
               : "Your ticket is on its way by SMS."}
-            {payment.sentTo ? ` Sent to ${payment.sentTo}.` : ""} You can also open {payment.tickets.length > 1 ? "them" : "it"} here and save the QR code to your phone.
+            {payment.sentTo ? ` Sent to ${payment.sentTo}.` : ""}
+            {payment.emailedTo ? ` A copy is also on its way to ${payment.emailedTo}. Check your spam folder if you do not see it.` : ""} You can also open {payment.tickets.length > 1 ? "them" : "it"} here and save the QR code to your phone.
           </p>
           {payment.testMode && <div className="text-xs">Test mode: no money was taken for this ticket.</div>}
           {payment.tickets.length > 0 && (

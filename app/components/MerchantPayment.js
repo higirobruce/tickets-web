@@ -6,6 +6,8 @@ import { API_URL } from "../lib/api";
 import { readError } from "../lib/session";
 import { localNumber } from "../lib/phone";
 import TicketPhoneField from "./TicketPhoneField";
+import EmailField from "./EmailField";
+import { validEmail } from "../lib/email";
 import useTicketPhone from "../hooks/useTicketPhone";
 import { ticketPath, ticketRef } from "../lib/tickets";
 
@@ -52,7 +54,7 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
     const elsewhere = ticketPhone.problem();
     if (elsewhere) return fail(elsewhere);
     if (transactionId.replace(/\s/g, "").length < 4) return fail("Enter the transaction ID from your payment message.");
-    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return fail("That email address does not look right.");
+    if (email.trim() && !validEmail(email)) return fail("That email address does not look right.");
     setState({ busy: true, error: null });
     try {
       const res = await fetch(`${API_URL}/payments/start`, {
@@ -66,7 +68,7 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
           phone: digits,
           ticketPhone: ticketPhone.digits || undefined,
           transactionId,
-          buyer: { name: name.trim() || undefined, email: email.trim() || undefined },
+          buyer: { name: name.trim() || undefined, email: validEmail(email) || undefined },
         }),
       });
       if (res.status !== 202) return fail(await readError(res, "Could not send your payment details"));
@@ -110,10 +112,7 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
           <label htmlFor="m-name" className="label">Name (optional)</label>
           <input id="m-name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
         </div>
-        <div>
-          <label htmlFor="m-email" className="label">Email for a copy (optional)</label>
-          <input id="m-email" type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-        </div>
+        <EmailField id="m-email" value={email} onChange={setEmail} />
       </div>
       {state.error && <div role="alert" className="notice-bad">{state.error}</div>}
       <button type="submit" className="btn-primary btn-lg w-full !whitespace-normal" disabled={state.busy}>
@@ -161,7 +160,8 @@ export function MerchantStatus({ event, submission, onClose }) {
           {(answer.tickets || []).length > 1
             ? `Your ${answer.tickets.length} tickets are on their way by SMS, one message for each, so each can be forwarded.`
             : "Your ticket is on its way by SMS."}
-          {answer.sentTo ? ` Sent to ${answer.sentTo}.` : ""} You can also open {(answer.tickets || []).length > 1 ? "them" : "it"} here and save the QR code to your phone.
+          {answer.sentTo ? ` Sent to ${answer.sentTo}.` : ""}
+          {answer.emailedTo ? ` A copy is also on its way to ${answer.emailedTo}. Check your spam folder if you do not see it.` : ""} You can also open {(answer.tickets || []).length > 1 ? "them" : "it"} here and save the QR code to your phone.
         </p>
         <div className="flex flex-wrap gap-2">
           {(answer.tickets || []).map((t) => (
