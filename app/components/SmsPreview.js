@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { api } from "../lib/api";
+import { MOBILE_HINT, isMobile, localNumber } from "../lib/phone";
 
 const STATUS = {
   sent: "Sent to the buyer when the ticket was issued.",
@@ -25,15 +26,39 @@ function Bubble({ text, link }) {
  * What a ticket's buyer got by SMS, exactly as it was built for them, with the QR code the link opens.
  * A dialog: Escape or a click outside closes it, and focus goes back to where it came from.
  */
-export default function SmsPreview({ event, ticket, onClose }) {
+export default function SmsPreview({ event, ticket, onClose, onResent }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [other, setOther] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sentNote, setSentNote] = useState(null);
   const close = useRef(null);
   const key = ticket.code || ticket.number;
 
   useEffect(() => {
     api.get(`/events/${event}/tickets/${key}/sms`).then(setData).catch((err) => setError(`${err.message || err}`));
   }, [event, key]);
+
+  async function resend(e) {
+    e.preventDefault();
+    setError(null);
+    setSentNote(null);
+    const digits = localNumber(other);
+    if (other.trim() && !isMobile(digits)) return setError(MOBILE_HINT);
+    if (!other.trim() && !data.to) return setError("This ticket has no phone number. Enter one to send the SMS to.");
+    setSending(true);
+    try {
+      const res = await api.post(`/events/${event}/tickets/${key}/sms`, other.trim() ? { phone: digits } : {});
+      setData(res);
+      setOther("");
+      setSentNote(res.sent ? `SMS sent to ${res.to}.` : `Saved ${res.to}, but there is no SMS route for that country, so nothing was sent.`);
+      onResent?.();
+    } catch (err) {
+      setError(`${err.message || err}`);
+    } finally {
+      setSending(false);
+    }
+  }
 
   useEffect(() => {
     const before = document.activeElement;
@@ -86,6 +111,22 @@ export default function SmsPreview({ event, ticket, onClose }) {
             </div>
 
             <p className={`text-xs ${data.status === "sent" ? "text-ink-soft" : "text-warn"}`}>{STATUS[data.status] || STATUS.sent}</p>
+
+            <form onSubmit={resend} aria-label="Send the SMS again" className="space-y-2 rounded-[var(--radius-control)] ring-1 ring-mist p-3">
+              <label htmlFor="resend-tel" className="label !mb-0">Send it again</label>
+              <div className="relative">
+                <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+257</span>
+                <input id="resend-tel" type="tel" inputMode="numeric" className="input pl-14" placeholder={data.to ? "Same number, or type another" : "79xxxxxx"} value={other} onChange={(e) => setOther(e.target.value)} autoComplete="off" disabled={sending || data.resends >= 5} />
+              </div>
+              <p className="text-xs text-ink-soft">
+                {data.to ? `Leave it empty to send to ${data.to}. A number typed here replaces it for this ticket.` : "Type the number to send it to."}
+                {data.resends > 0 && ` Sent again ${data.resends} of 5 times.`}
+              </p>
+              {sentNote && <div role="status" className="notice-ok">{sentNote}</div>}
+              <button type="submit" className="btn-secondary btn-sm" disabled={sending || data.resends >= 5}>
+                {sending ? "Sending..." : other.trim() ? "Send to this number" : "Send SMS again"}
+              </button>
+            </form>
           </>
         )}
         {!data && !error && <div className="text-sm text-ink-soft">Building the message...</div>}

@@ -7,7 +7,9 @@ import usePayment from "../hooks/usePayment";
 import useProviders from "../hooks/useProviders";
 import Loader from "./Loader";
 import { MerchantForm, MerchantStatus, readSubmission } from "./MerchantPayment";
-import { saleState } from "../lib/events";
+import { MAX_TICKETS, saleState } from "../lib/events";
+import TicketPhoneField from "./TicketPhoneField";
+import useTicketPhone from "../hooks/useTicketPhone";
 import { ticketPath, ticketRef } from "../lib/tickets";
 import { localNumber } from "../lib/phone";
 
@@ -57,6 +59,7 @@ export default function PurchasePanel({ event }) {
   const payment = usePayment(event, selected, provider);
   const locked = payment.busy || payment.unresolved; // a payment is under way; nothing may start another
   const phoneRule = provider?.phone;
+  const ticketPhone = useTicketPhone(phoneRule);
   const digits = localNumber(phone, phoneRule?.countryCode);
   const phoneValid = !phoneRule || new RegExp(phoneRule.pattern).test(digits);
   const needsLookup = provider?.id === "lumicash";
@@ -152,7 +155,12 @@ export default function PurchasePanel({ event }) {
       setFormError("That email address does not look right.");
       return;
     }
-    payment.pay(digits, quantity, { name: name.trim() || undefined, email: email.trim() || undefined });
+    const elsewhere = ticketPhone.problem();
+    if (elsewhere) {
+      setFormError(elsewhere);
+      return;
+    }
+    payment.pay(digits, quantity, { name: name.trim() || undefined, email: email.trim() || undefined }, ticketPhone.digits);
   }
 
   const total = selected ? selected.price * quantity : 0;
@@ -166,7 +174,7 @@ export default function PurchasePanel({ event }) {
       ? <div className="notice-bad">Online payment is temporarily unavailable. Please try again later.</div>
       : <div className="notice-warn">Online payment is not available for tickets priced in {currency}.</div>
   );
-  const seats = selected ? Math.max(1, Math.min(6, typeof selected.remaining === "number" ? selected.remaining : 6)) : 1;
+  const seats = selected ? Math.max(1, Math.min(MAX_TICKETS, typeof selected.remaining === "number" ? selected.remaining : MAX_TICKETS)) : 1;
 
   if (submission) {
     return (
@@ -321,6 +329,7 @@ export default function PurchasePanel({ event }) {
                   />
                 </div>
               </div>
+              <TicketPhoneField ticketPhone={ticketPhone} rule={phoneRule} payerDigits={digits} quantity={quantity} disabled={locked} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="buyerName" className="label">Name (optional)</label>
@@ -391,7 +400,10 @@ export default function PurchasePanel({ event }) {
             <CheckBadgeIcon className="w-6 h-6" /> Payment received
           </div>
           <p className="text-sm">
-            Thank you. Your ticket is on its way by SMS; you can also open it here and save the QR code to your phone.
+            Thank you. {payment.tickets.length > 1
+              ? `Your ${payment.tickets.length} tickets are on their way by SMS, one message for each, so each can be forwarded.`
+              : "Your ticket is on its way by SMS."}
+            {payment.sentTo ? ` Sent to ${payment.sentTo}.` : ""} You can also open {payment.tickets.length > 1 ? "them" : "it"} here and save the QR code to your phone.
           </p>
           {payment.testMode && <div className="text-xs">Test mode: no money was taken for this ticket.</div>}
           {payment.tickets.length > 0 && (

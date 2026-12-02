@@ -238,3 +238,29 @@ test("gate staff created by an organiser can admit a ticket from the scan page",
   await page.getByRole("button", { name: "Admit" }).click();
   await expect(page.getByText("Already used").first()).toBeVisible();
 });
+
+test("the number of tickets goes up to ten, and no higher than what is left", async ({ page, request }) => {
+  const { token } = await seed(request);
+  const made = await request.post(`${API}/events`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      title: `Many Tickets ${suffix}`,
+      artist: "Someone",
+      date: "2030-04-15T19:00:00.000Z",
+      location: "City Arena",
+      imageUrl: "https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=800",
+      packages: [{ title: "Regular", price: 5000, currency: "BIF" }, { title: "VIP", price: 20000, currency: "BIF", capacity: 4 }],
+    },
+  });
+  expect(made.ok()).toBeTruthy();
+  const event = await made.json();
+  await page.goto(`/events/${event.slug}`);
+  await page.getByRole("radio", { name: /Regular/ }).click();
+  const count = page.getByLabel("Tickets", { exact: true });
+  await expect(count.locator("option")).toHaveCount(10);
+  await page.getByRole("radio", { name: /VIP/ }).click();
+  await expect(count.locator("option")).toHaveCount(4);
+  await page.getByRole("radio", { name: /Regular/ }).click();
+  await count.selectOption("10");
+  await expect(page.getByRole("button", { name: "Pay 50,000 BIF" })).toBeVisible();
+});

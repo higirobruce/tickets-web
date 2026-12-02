@@ -61,3 +61,6 @@ const TICKET_STATUS = {
 
 /** How a ticket's stored status reads to the person holding it or checking it. */
 export const ticketStatus = (status) => TICKET_STATUS[status] || { label: status, chip: "chip-warn" };
+
+/** The most tickets one order may hold. The API holds the same limit. */
+export const MAX_TICKETS = 10;

@@ -5,6 +5,8 @@ import { CheckBadgeIcon, ClockIcon, ExclamationTriangleIcon } from "@heroicons/r
 import { API_URL } from "../lib/api";
 import { readError } from "../lib/session";
 import { localNumber } from "../lib/phone";
+import TicketPhoneField from "./TicketPhoneField";
+import useTicketPhone from "../hooks/useTicketPhone";
 import { ticketPath, ticketRef } from "../lib/tickets";
 
 const CHECK_EVERY_MS = 20000;
@@ -41,11 +43,14 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
   const { code, steps } = provider.instructions;
   const rule = provider.phone;
   const digits = localNumber(phone, rule.countryCode);
+  const ticketPhone = useTicketPhone(rule);
 
   async function submit(e) {
     e.preventDefault();
     const fail = (error) => setState({ busy: false, error });
     if (!new RegExp(rule.pattern).test(digits)) return fail(rule.hint);
+    const elsewhere = ticketPhone.problem();
+    if (elsewhere) return fail(elsewhere);
     if (transactionId.replace(/\s/g, "").length < 4) return fail("Enter the transaction ID from your payment message.");
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return fail("That email address does not look right.");
     setState({ busy: true, error: null });
@@ -59,13 +64,14 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
           packageId: pkg._id,
           quantity,
           phone: digits,
+          ticketPhone: ticketPhone.digits || undefined,
           transactionId,
           buyer: { name: name.trim() || undefined, email: email.trim() || undefined },
         }),
       });
       if (res.status !== 202) return fail(await readError(res, "Could not send your payment details"));
       const body = await res.json();
-      const submission = { refId: body.refId, transactionId: transactionId.replace(/\s/g, "").toUpperCase(), phone: `+${rule.countryCode} ${digits}`, summary: `${quantity} × ${pkg.title} · ${amount}` };
+      const submission = { refId: body.refId, transactionId: transactionId.replace(/\s/g, "").toUpperCase(), phone: `+${rule.countryCode} ${ticketPhone.digits || digits}`, summary: `${quantity} × ${pkg.title} · ${amount}` };
       keepSubmission(event._id, submission);
       onSubmitted(submission);
     } catch {
@@ -92,8 +98,9 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
           <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+{rule.countryCode}</span>
           <input id="m-tel" type="tel" inputMode="numeric" className="input pl-14" placeholder="79xxxxxx" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </div>
-        <p className="mt-1 text-xs text-ink-soft">Your ticket is sent to this number by SMS.</p>
+        {!ticketPhone.open && <p className="mt-1 text-xs text-ink-soft">Your ticket is sent to this number by SMS.</p>}
       </div>
+      <TicketPhoneField ticketPhone={ticketPhone} rule={rule} payerDigits={digits} quantity={quantity} id="m-ticket-tel" />
       <div>
         <label htmlFor="m-txn" className="label">Transaction ID</label>
         <input id="m-txn" className="input" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={60} value={transactionId} onChange={(e) => setTransactionId(e.target.value)} />
@@ -150,7 +157,12 @@ export function MerchantStatus({ event, submission, onClose }) {
     return (
       <div className="rounded-[var(--radius-control)] bg-ok-soft text-ok p-4 space-y-3">
         <div className="flex items-center gap-2 font-semibold"><CheckBadgeIcon className="w-6 h-6" /> Payment confirmed</div>
-        <p className="text-sm">Your ticket is on its way by SMS; you can also open it here and save the QR code to your phone.</p>
+        <p className="text-sm">
+          {(answer.tickets || []).length > 1
+            ? `Your ${answer.tickets.length} tickets are on their way by SMS, one message for each, so each can be forwarded.`
+            : "Your ticket is on its way by SMS."}
+          {answer.sentTo ? ` Sent to ${answer.sentTo}.` : ""} You can also open {(answer.tickets || []).length > 1 ? "them" : "it"} here and save the QR code to your phone.
+        </p>
         <div className="flex flex-wrap gap-2">
           {(answer.tickets || []).map((t) => (
             <Link key={t._id} href={`${ticketPath(t)}?showOnly=1`} className="btn-secondary btn-sm">Ticket {ticketRef(t)}</Link>

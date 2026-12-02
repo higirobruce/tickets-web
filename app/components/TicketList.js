@@ -29,7 +29,7 @@ const STATUSES = [
 export default function TicketList({ event, refreshedAt }) {
   const list = useListControls();
   const [status, setStatus] = useState("");
-  const { data, error, loading } = useServerList(
+  const { data, error, loading, reload } = useServerList(
     `/events/${event}/tickets`,
     { q: list.search, status, page: list.page, size: list.size, at: refreshedAt?.getTime() },
     { onPage: list.setPage }
@@ -110,7 +110,7 @@ export default function TicketList({ event, refreshedAt }) {
           <Pager {...placeOf(data, data.tickets.length)} onPage={list.setPage} />
         </>
       )}
-      {previewing && <SmsPreview event={event} ticket={previewing} onClose={() => setPreviewing(null)} />}
+      {previewing && <SmsPreview event={event} ticket={previewing} onClose={() => setPreviewing(null)} onResent={reload} />}
     </section>
   );
 }

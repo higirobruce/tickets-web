@@ -11,7 +11,7 @@ import useListControls from "../hooks/useListControls";
 import useServerList from "../hooks/useServerList";
 import { api } from "../lib/api";
 import { getSession, onSessionChange } from "../lib/session";
-import { saleState } from "../lib/events";
+import { MAX_TICKETS, saleState } from "../lib/events";
 import { eventTime } from "../lib/format";
 import { localNumber, isMobile, MOBILE_HINT, COUNTRY_CODE } from "../lib/phone";
 
@@ -66,7 +66,11 @@ function Waiting({ payment, onDone }) {
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-        <div><dt className="text-ink-soft">Paid from</dt><dd className="font-medium tabular-nums">+{payment.phone}</dd></div>
+        <div>
+          <dt className="text-ink-soft">Paid from</dt>
+          <dd className="font-medium tabular-nums">+{payment.phone}</dd>
+          {payment.ticketPhone && <dd className="text-xs text-ink-soft tabular-nums">Tickets go to +{payment.ticketPhone}</dd>}
+        </div>
         <div><dt className="text-ink-soft">Event</dt><dd className="font-medium break-words">{payment.event?.title}</dd></div>
         <div><dt className="text-ink-soft">Tickets</dt><dd className="font-medium">{payment.quantity} × {payment.package}</dd></div>
         <div><dt className="text-ink-soft">Sent</dt><dd className="font-medium">{when(payment.createdAt)}{payment.buyer ? ` by ${payment.buyer}` : ""}</dd></div>
@@ -150,7 +154,7 @@ function Register({ onDone }) {
       <div>
         <label htmlFor="r-qty" className="label">How many</label>
         <select id="r-qty" className="input" value={form.quantity} onChange={set("quantity")}>
-          {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
+          {Array.from({ length: MAX_TICKETS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </div>
       <div>

@@ -55,6 +55,7 @@ export default function usePayment(event, eventPackage, provider) {
   const [reason, setReason] = useState(null);
   const [error, setError] = useState(null);
   const [tickets, setTickets] = useState([]);
+  const [sentTo, setSentTo] = useState(null); // where the tickets' SMS went, with the middle hidden
   const [busy, setBusyState] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [testMode, setTestMode] = useState(false);
@@ -169,6 +170,7 @@ export default function usePayment(event, eventPackage, provider) {
     setReason(body.mock ? null : body.reason);
     setTestMode(Boolean(body.mock));
     setTickets(body.tickets || []);
+    setSentTo(body.sentTo || null);
     setBusy(false);
     syncUnresolved();
   }
@@ -181,7 +183,7 @@ export default function usePayment(event, eventPackage, provider) {
     timer.current = setTimeout(() => poll(1, gen), delay);
   }
 
-  async function pay(phone, quantity = 1, buyer = undefined) {
+  async function pay(phone, quantity = 1, buyer = undefined, ticketPhone = undefined) {
     if (isUnresolved() || busyNow.current) return;
     clear();
     const gen = generation.current;
@@ -199,6 +201,7 @@ export default function usePayment(event, eventPackage, provider) {
           packageId: eventPackage._id,
           quantity,
           phone,
+          ticketPhone: ticketPhone || undefined,
           buyer,
         }),
       });
@@ -295,7 +298,7 @@ export default function usePayment(event, eventPackage, provider) {
   }
 
   return {
-    status, reason, error, tickets, busy, timedOut, testMode, unresolved, unknownOutcome, uncertain,
+    status, reason, error, tickets, sentTo, busy, timedOut, testMode, unresolved, unknownOutcome, uncertain,
     pendingRef, refId: pendingRef?.refId || null,
     pay, lookup, checkAgain, reset, startOver,
   };
