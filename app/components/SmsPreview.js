@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { api } from "../lib/api";
-import { MOBILE_HINT, isMobile, localNumber } from "../lib/phone";
+import { countryExample, countryHint, countryIso, countryName, countryOf, isMobileIn, readNumber } from "../lib/phone";
 
 const STATUS = {
   sent: "Sent to the buyer when the ticket was issued.",
@@ -30,6 +30,7 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [other, setOther] = useState("");
+  const [picked, setPicked] = useState(null);
   const [sending, setSending] = useState(false);
   const [sentNote, setSentNote] = useState(null);
   const close = useRef(null);
@@ -39,18 +40,34 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
     api.get(`/events/${event}/tickets/${key}/sms`).then(setData).catch((err) => setError(`${err.message || err}`));
   }, [event, key]);
 
+  // Countries this server can send to; the form offers a choice only when there is more than one.
+  const countries = data?.countries?.length ? data.countries : ["257"];
+  // The country of the ticket's own number, else the one picked, else the first one.
+  const code = picked ?? countryOf(data?.to, countries) ?? countries[0];
+
+  function typed(value) {
+    setOther(value);
+    // A full number with + or 00 (or another country's code in front) moves the choice to its country.
+    const read = readNumber(value, code, countries);
+    if (read.code && read.code !== code) setPicked(read.code);
+  }
+
   async function resend(e) {
     e.preventDefault();
     setError(null);
     setSentNote(null);
-    const digits = localNumber(other);
-    if (other.trim() && !isMobile(digits)) return setError(MOBILE_HINT);
+    const read = readNumber(other, code, countries);
+    if (other.trim()) {
+      if (!read.code) return setError(`There is no SMS route for that country. Available: ${countries.map((c) => `+${c} ${countryName(c)}`).join(", ")}.`);
+      if (!isMobileIn(read.code, read.local)) return setError(`Enter the phone number after +${read.code}: ${countryHint(read.code)}.`);
+    }
     if (!other.trim() && !data.to) return setError("This ticket has no phone number. Enter one to send the SMS to.");
     setSending(true);
     try {
-      const res = await api.post(`/events/${event}/tickets/${key}/sms`, other.trim() ? { phone: digits } : {});
+      const res = await api.post(`/events/${event}/tickets/${key}/sms`, other.trim() ? { phone: `${read.code}${read.local}` } : {});
       setData(res);
       setOther("");
+      setPicked(null);
       setSentNote(res.sent ? `SMS sent to ${res.to}.` : `Saved ${res.to}, but there is no SMS route for that country, so nothing was sent.`);
       onResent?.();
     } catch (err) {
@@ -115,11 +132,18 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
             <form onSubmit={resend} aria-label="Send the SMS again" className="space-y-2 rounded-[var(--radius-control)] ring-1 ring-mist p-3">
               <label htmlFor="resend-tel" className="label !mb-0">Send it again</label>
               <div className="relative">
-                <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+257</span>
-                <input id="resend-tel" type="tel" inputMode="numeric" className="input pl-14" placeholder={data.to ? "Same number, or type another" : "79xxxxxx"} value={other} onChange={(e) => setOther(e.target.value)} autoComplete="off" disabled={sending || data.resends >= 5} />
+                {countries.length > 1 ? (
+                  <select aria-label="Country" className="absolute inset-y-0 left-0 w-[5.75rem] rounded-l-[var(--radius-control)] border-0 bg-transparent pl-3 pr-1 text-sm text-ink-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" value={code} onChange={(e) => setPicked(e.target.value)} disabled={sending || data.resends >= 5}>
+                    {countries.map((c) => <option key={c} value={c} title={countryName(c)}>{`+${c} ${countryIso(c)}`.trim()}</option>)}
+                  </select>
+                ) : (
+                  <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+{code}</span>
+                )}
+                <input id="resend-tel" type="tel" inputMode="numeric" className={countries.length > 1 ? "input pl-[6.25rem]" : "input pl-14"} placeholder={data.to ? "Same number, or type another" : countryExample(code)} value={other} onChange={(e) => typed(e.target.value)} autoComplete="off" disabled={sending || data.resends >= 5} />
               </div>
               <p className="text-xs text-ink-soft">
                 {data.to ? `Leave it empty to send to ${data.to}. A number typed here replaces it for this ticket.` : "Type the number to send it to."}
+                {countries.length > 1 && " Another country: pick it, or type the number with + and its code."}
                 {data.resends > 0 && ` Sent again ${data.resends} of 5 times.`}
               </p>
               {sentNote && <div role="status" className="notice-ok">{sentNote}</div>}
