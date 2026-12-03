@@ -28,12 +28,14 @@ const WHY = {
   InvalidSenderId: "the sender name is not approved",
 };
 
+const explain = (code) => (WHY[code] ? `${WHY[code]} (${code})` : code);
+
 /** What became of the ticket's latest SMS, in a line. */
 function deliveryLine(delivery, reports) {
   const when = delivery.at ? new Date(delivery.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
   const to = delivery.to ? ` to ${delivery.to}` : "";
   const code = delivery.reason || (delivery.status === "AbsentSubscriber" ? delivery.status : "");
-  const why = code ? `: ${WHY[code] ? `${WHY[code]} (${code})` : code}` : ". No reason was given";
+  const why = code ? `: ${explain(code)}` : ". No reason was given";
   if (delivery.state === "delivered") return `Delivered${to}${when ? ` on ${when}` : ""}.`;
   if (delivery.state === "failed") return `Not delivered${to}${why}.`;
   if (delivery.state === "refused") return `Not sent${to}${why}.`;
@@ -128,7 +130,11 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
       setData((d) => ({ ...res, email: d?.email }));
       setOther("");
       setPicked(null);
-      setSentNote(res.sent ? `SMS sent to ${res.to}.` : `Saved ${res.to}, but there is no SMS route for that country, so nothing was sent.`);
+      setSentNote(
+        res.sent ? { ok: true, text: `SMS sent to ${res.to}.` }
+          : res.reason ? { ok: false, text: `Not sent to ${res.to}: ${explain(res.reason)}.` }
+          : { ok: false, text: `Saved ${res.to}, but there is no SMS route for that country, so nothing was sent.` }
+      );
       onResent?.();
     } catch (err) {
       setError(`${err.message || err}`);
@@ -227,7 +233,7 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
                 {countries.length > 1 && " Another country: pick it, or type the number with + and its code."}
                 {data.resends > 0 && ` Sent again ${data.resends} of 5 times.`}
               </p>
-              {sentNote && <div role="status" className="notice-ok">{sentNote}</div>}
+              {sentNote && <div role={sentNote.ok ? "status" : "alert"} className={sentNote.ok ? "notice-ok" : "notice-bad"}>{sentNote.text}</div>}
               <button type="submit" className="btn-secondary btn-sm" disabled={sending || data.resends >= 5}>
                 {sending ? "Sending..." : other.trim() ? "Send to this number" : "Send SMS again"}
               </button>
