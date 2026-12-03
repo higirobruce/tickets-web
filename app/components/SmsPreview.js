@@ -233,7 +233,7 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
                 {countries.length > 1 && " Another country: pick it, or type the number with + and its code."}
                 {data.resends > 0 && ` Sent again ${data.resends} of 5 times.`}
               </p>
-              {sentNote && <div role={sentNote.ok ? "status" : "alert"} className={sentNote.ok ? "notice-ok" : "notice-bad"}>{sentNote.text}</div>}
+              {sentNote && !(sentNote.ok && data.delivery?.state === "failed") && <div role={sentNote.ok ? "status" : "alert"} className={sentNote.ok ? "notice-ok" : "notice-bad"}>{sentNote.text}</div>}
               <button type="submit" className="btn-secondary btn-sm" disabled={sending || data.resends >= 5}>
                 {sending ? "Sending..." : other.trim() ? "Send to this number" : "Send SMS again"}
               </button>
