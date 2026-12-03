@@ -12,6 +12,34 @@ const STATUS = {
   none: "Not sent: no phone number was given for this ticket.",
 };
 
+/** The network's reasons that need explaining; any other is shown as it comes. */
+const WHY = {
+  UserInBlackList: "the number has blocked these messages",
+  UserInBlacklist: "the number has blocked these messages",
+  AbsentSubscriber: "the phone was off or out of coverage",
+  UserIsInactive: "the number is not active",
+  NotNetworkSubscriber: "the number is not on that network",
+  UserDoesNotExist: "the number does not exist",
+  DeliveryFailure: "the network gave no particular reason",
+  RejectedByGateway: "the network refused the message",
+  InsufficientBalance: "the SMS account has no money left",
+  InsufficientCredit: "the SMS account has no money left",
+  InvalidPhoneNumber: "the number is not valid",
+  InvalidSenderId: "the sender name is not approved",
+};
+
+/** What became of the ticket's latest SMS, in a line. */
+function deliveryLine(delivery, reports) {
+  const when = delivery.at ? new Date(delivery.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const to = delivery.to ? ` to ${delivery.to}` : "";
+  const code = delivery.reason || (delivery.status === "AbsentSubscriber" ? delivery.status : "");
+  const why = code ? `: ${WHY[code] ? `${WHY[code]} (${code})` : code}` : ". No reason was given";
+  if (delivery.state === "delivered") return `Delivered${to}${when ? ` on ${when}` : ""}.`;
+  if (delivery.state === "failed") return `Not delivered${to}${why}.`;
+  if (delivery.state === "refused") return `Not sent${to}${why}.`;
+  return reports ? `Handed to the SMS service${to}. Waiting for the delivery report.` : `Handed to the SMS service${to}${when ? ` on ${when}` : ""}.`;
+}
+
 /** What happened to the ticket's email, in a line. */
 function emailLine(email) {
   const when = email.sentAt ? new Date(email.sentAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
@@ -56,18 +84,19 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
     api.get(`/events/${event}/tickets/${key}/sms`).then(setData).catch((err) => setError(`${err.message || err}`));
   }, [event, key]);
 
-  // An email still in the queue is looked at again every few seconds (for about half a minute), so the line says when it went.
-  const waiting = data?.email?.status === "queued";
+  // What is still on its way (a queued email, an SMS awaiting its report, an SMS just sent again) is looked at again
+  // every few seconds for about half a minute, so the lines say how it ended.
+  const waiting = Boolean(data) && (data.email?.status === "queued" || data.delivery === undefined || (data.reports && data.delivery?.state === "waiting"));
   const looks = useRef(0);
   useEffect(() => {
     if (!waiting) { looks.current = 0; return; }
     if (looks.current >= 12) return;
     const timer = setTimeout(() => {
       looks.current += 1;
-      api.get(`/events/${event}/tickets/${key}/sms`).then((fresh) => setData((d) => (d ? { ...d, email: fresh.email } : d))).catch(() => {});
+      api.get(`/events/${event}/tickets/${key}/sms`).then((fresh) => setData((d) => (d ? { ...d, email: fresh.email, delivery: fresh.delivery, reports: fresh.reports } : d))).catch(() => {});
     }, 2500);
     return () => clearTimeout(timer);
-  }, [waiting, data?.email, event, key]);
+  }, [waiting, data?.email, data?.delivery, event, key]);
 
   // Countries this server can send to; the form offers a choice only when there is more than one.
   const countries = data?.countries?.length ? data.countries : ["257"];
@@ -94,7 +123,9 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
     setSending(true);
     try {
       const res = await api.post(`/events/${event}/tickets/${key}/sms`, other.trim() ? { phone: `${read.code}${read.local}` } : {});
-      setData(res);
+      // The answer to a resend carries no delivery result yet: it is fetched in a moment.
+      looks.current = 0;
+      setData((d) => ({ ...res, email: d?.email }));
       setOther("");
       setPicked(null);
       setSentNote(res.sent ? `SMS sent to ${res.to}.` : `Saved ${res.to}, but there is no SMS route for that country, so nothing was sent.`);
@@ -177,7 +208,11 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
               </p>
             </div>
 
-            <p className={`text-xs ${data.status === "sent" ? "text-ink-soft" : "text-warn"}`}>{STATUS[data.status] || STATUS.sent}</p>
+            {data.delivery && data.status === "sent" ? (
+              <p className={`text-xs ${data.delivery.state === "delivered" ? "text-ok" : data.delivery.state === "waiting" ? "text-ink-soft" : "text-bad"}`}>{deliveryLine(data.delivery, data.reports)}</p>
+            ) : (
+              <p className={`text-xs ${data.status === "sent" ? "text-ink-soft" : "text-warn"}`}>{STATUS[data.status] || STATUS.sent}</p>
+            )}
 
             <form onSubmit={resend} aria-label="Send the SMS again" className="space-y-2 rounded-[var(--radius-control)] ring-1 ring-mist p-3">
               <label htmlFor="resend-tel" className="label !mb-0">Send it again</label>
