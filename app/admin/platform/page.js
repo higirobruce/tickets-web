@@ -5,20 +5,12 @@ import { api } from "@/app/lib/api";
 import { getSession } from "@/app/lib/session";
 import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
+import Tile from "@/app/components/Tile";
 import Pager from "@/app/components/Pager";
 import { FilterField, SearchField } from "@/app/components/ListTools";
 import usePage from "@/app/hooks/usePage";
 import { eventTime, formatDateTime } from "@/app/lib/format";
 import { eventPath, managePath, saleState } from "@/app/lib/events";
-
-function Tile({ label, value }) {
-  return (
-    <div className="card p-5 flex flex-col">
-      <div className="text-sm text-ink-soft">{label}</div>
-      <div className="font-display font-semibold text-2xl lg:text-3xl tabular-nums break-words">{value}</div>
-    </div>
-  );
-}
 
 const revenueText = (revenue) =>
   revenue?.length ? revenue.map((r) => `${(r.amount ?? 0).toLocaleString()} ${r.currency}`).join(" · ") : "—";
@@ -139,7 +131,7 @@ export default function Platform() {
   if (user && user.role !== "admin") {
     return (
       <Message title="Admins only" text="This page is for platform admins.">
-        <Link href="/organiser" className="btn-primary">My events</Link>
+        <Link href="/organiser" className="btn-primary">Events</Link>
       </Message>
     );
   }
@@ -148,11 +140,8 @@ export default function Platform() {
 
   const { totals, organisers, recentEvents } = data;
   return (
-    <main className="page py-8 space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="page-title">Platform overview</h1>
-        <Link href="/organiser" className="btn-ghost btn-sm">All events</Link>
-      </div>
+    <main className="page py-9 space-y-6">
+      <h1 className="page-title">Overview</h1>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Tile label="Organisers" value={totals.organisers} />
         <Tile label="Waiting for approval" value={totals.pending ?? 0} />

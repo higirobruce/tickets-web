@@ -23,9 +23,9 @@ const CLOSED = { past: "Ended", cancelled: "Cancelled", postponed: "Postponed", 
 
 /**
  * Poster-first event card. The date is set as a stamp so a list reads like a calendar.
- * `manage` is the organiser's view: it flags drafts and offers no purchase button.
+ * `manage` is the organiser's view: it flags drafts and offers no purchase button, only the `actions` given.
  */
-export default function EventCard({ event, href, manage = false }) {
+export default function EventCard({ event, href, manage = false, actions }) {
   const date = eventTime(event.date);
   const state = saleState(event);
   const packages = event.packages || [];
@@ -43,23 +43,24 @@ export default function EventCard({ event, href, manage = false }) {
         {label && <span className={`absolute right-3 top-3 ${label.chip}`}>{label.text}</span>}
       </Link>
       <div className="p-5 flex flex-col gap-4 flex-1">
-        <div className="flex-1 space-y-1">
+        <div className={`space-y-1 ${manage ? "" : "flex-1"}`}>
           <h3 className="font-display font-medium text-lg leading-snug">
             <Link href={target} className="hover:text-brand">{event.title}</Link>
           </h3>
           <div className="text-sm text-ink-soft">{date.format("ddd D MMM YYYY, HH:mm")}</div>
           <div className="text-sm text-ink-soft flex items-center gap-1.5">
-            <MapPinIcon className="w-4 h-4 shrink-0" />
+            {!manage && <MapPinIcon className="w-4 h-4 shrink-0" />}
             <span className="truncate">{event.location}</span>
           </div>
         </div>
         {packages.length > 0 ? (
           <ul className="border-t border-mist text-sm">
             {manage && (
-              <li aria-hidden="true" className="flex items-baseline justify-end gap-2 pt-1.5 text-[11px] uppercase tracking-wide text-ink-soft">
+              <li aria-hidden="true" className="flex items-baseline gap-2 pt-1.5 text-[11px] uppercase tracking-wide text-ink-soft">
+                <span className="flex-1">Package</span>
                 <span className="w-12 text-right">Places</span>
                 <span className="w-14 text-right">Scanned</span>
-                <span className="w-[5.5rem]" />
+                <span className="w-[5.5rem] text-right">Price</span>
               </li>
             )}
             {packages.map((p) => (
@@ -92,6 +93,7 @@ export default function EventCard({ event, href, manage = false }) {
         ) : (
           <Link href={target} className="btn-primary w-full">Buy ticket</Link>
         ))}
+        {actions && <div className="mt-auto flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
     </article>
   );

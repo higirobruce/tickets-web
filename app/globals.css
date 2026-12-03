@@ -30,6 +30,10 @@
   --color-warn-soft: #fdf0d3;
   --color-bad: #a3261a;
   --color-bad-soft: #fbe1dc;
+  /* Used by the signed-in screens: quiet text, table rules and table headings. */
+  --color-muted: #6b5d75;
+  --color-hair: #eee9f5;
+  --color-head: #faf8fe;
 
   --font-display: "Poppins", "Helvetica Neue", Arial, sans-serif;
   --font-sans: "Poppins", "Helvetica Neue", Arial, sans-serif;
@@ -53,10 +57,11 @@
 }
 
 @layer components {
-  .btn, .btn-primary, .btn-secondary, .btn-ghost { @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-6 py-2.5 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn, .btn-primary, .btn-secondary, .btn-ghost, .btn-gold { @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-6 py-2.5 text-sm font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed; }
   .btn-primary { @apply bg-brand text-white hover:bg-brand-deep; }
   .btn-secondary { @apply bg-night text-white hover:bg-night-soft; }
   .btn-ghost { @apply bg-surface text-brand ring-1 ring-inset ring-brand/30 hover:bg-brand-soft; }
+  .btn-gold { @apply bg-gold text-night font-semibold px-5 hover:brightness-95; }
   .btn-sm { @apply px-4 py-1.5 text-xs; }
   .btn-lg { @apply px-8 py-3.5; }
   /* A button that only states why nothing can be done. */
@@ -84,7 +89,51 @@
   /* The parent site's hero: a lavender wash with a faint dot pattern. */
   .hero { background-image: radial-gradient(rgb(123 31 162 / 0.09) 1.5px, transparent 1.5px), linear-gradient(180deg, #ede6f7, var(--color-paper)); background-size: 28px 28px, 100% 100%; }
   .page { @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8; }
+  /* Underlined tabs, for the sections of one thing. */
+  .tabs { @apply flex gap-1 overflow-x-auto border-b border-line; }
+  .tab { @apply -mb-px shrink-0 whitespace-nowrap border-b-[3px] border-transparent px-4 py-3 text-[15px] font-medium text-ink-soft cursor-pointer hover:text-brand; }
+  .tab[aria-current="page"], .tab[aria-selected="true"] { @apply border-brand font-semibold text-brand; }
 }
+
+/*
+  Signed-in screens (marked by components/StaffScreen.js) follow the admin design: a deeper purple, warmer
+  greys, bolder headings, a wider page, tinted table headings and no public footer. The public site keeps
+  the tokens above. These rules are unlayered on purpose, so they win over the shared classes.
+*/
+body:has(.staff-screen) {
+  --color-paper: #f6f4fd;
+  --color-ink: #2b0e36;
+  --color-ink-soft: #4a3a55;
+  --color-mist: #e6e1f2;
+  --color-line: #e0d7ee;
+  --color-brand: #6e2390;
+  --color-brand-deep: #4e1468;
+  --color-brand-soft: #f1e8f8;
+  --color-night: #2b0e36;
+  --color-night-soft: #45185c;
+  --color-navy: #2b0e36;
+  --color-logo: #6e1c78;
+  --color-gold: #f5a524;
+  --color-ok: #1e6b34;
+  --color-ok-soft: #e3f4e8;
+  --color-bad: #b42318;
+  --radius-card: 14px;
+  --radius-control: 10px;
+}
+body:has(.staff-screen) > footer { display: none; }
+body:has(.staff-screen) :is(h1, h2, h3) { font-weight: 600; }
+body:has(.staff-screen) .page { max-width: 75rem; }
+body:has(.staff-screen) .page-title { font-size: clamp(1.75rem, 5vw, 2.25rem); line-height: 1.2; letter-spacing: -0.5px; }
+body:has(.staff-screen) .section-title { font-size: 1.125rem; }
+body:has(.staff-screen) .btn-primary { font-weight: 600; }
+body:has(.staff-screen) input.input:not([type="file"]), body:has(.staff-screen) select.input { min-height: 2.75rem; }
+body:has(.staff-screen) .label { font-size: 0.8125rem; }
+body:has(.staff-screen) :is(.chip, .chip-ok, .chip-warn, .chip-bad, .chip-muted) { font-weight: 600; }
+body:has(.staff-screen) article.card { border-radius: 16px; }
+body:has(.staff-screen) .data-table th { background: var(--color-head); color: var(--color-muted); padding: 0.75rem; }
+body:has(.staff-screen) .data-table td { border-color: var(--color-hair); padding: 0.875rem 0.75rem; }
+body:has(.staff-screen) .data-table :is(th, td):first-child { padding-left: 1.125rem; }
+body:has(.staff-screen) .data-table :is(th, td):last-child { padding-right: 1.125rem; }
 
 /*
   Home page motion, kept light: cards rise into view, the poster of an event on sale gives one small

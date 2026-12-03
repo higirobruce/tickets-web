@@ -41,7 +41,7 @@ export default function TicketList({ event, refreshedAt }) {
   return (
     <section aria-label="Tickets" className="card p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display font-medium">Tickets</h2>
+        <h2 className="text-base">Tickets</h2>
         <div className="text-xs text-ink-soft tabular-nums">
           {data && <>{data.total.toLocaleString()} {filtered ? "found" : data.total === 1 ? "ticket" : "tickets"}</>}
           {refreshedAt && <> · Updated {eventTime(refreshedAt).format("HH:mm:ss")}</>}

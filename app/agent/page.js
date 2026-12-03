@@ -5,6 +5,7 @@ import Admin from "../admin/page";
 import AuthShell from "../components/AuthShell";
 import Message from "../components/Message";
 import Loader from "../components/Loader";
+import Breadcrumb from "../components/Breadcrumb";
 import Pager, { placeOf } from "../components/Pager";
 import { PerPage, SearchField } from "../components/ListTools";
 import useListControls from "../hooks/useListControls";
@@ -266,18 +267,21 @@ function Desk({ user }) {
   const tabs = [["waiting", `Waiting${waiting && everyone ? ` (${waiting.total})` : ""}`], ["register", "Register a buyer"], ["done", "Done"]];
 
   return (
-    <main className="page py-8 space-y-6 !max-w-5xl">
-      <div className="space-y-1">
+    <main className="page py-7 space-y-5">
+      {user.role === "admin" && <Breadcrumb items={[["Payments", "/admin/payments"], ["Merchant payments"]]} />}
+      <div className="space-y-1 max-w-3xl">
         <h1 className="page-title">Merchant payments</h1>
         <p className="text-sm text-ink-soft">
           Confirm a payment only after you have found its transaction ID, amount and phone number in the TikMoney merchant records. A screenshot or message shown by a buyer is not proof.
         </p>
       </div>
-      <div role="tablist" aria-label="Merchant payments" className="flex flex-wrap gap-2">
-        {tabs.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "btn-primary btn-sm" : "btn-ghost btn-sm"} onClick={() => { setTab(id); setNotice(null); }}>{label}</button>
-        ))}
-        {tab === "waiting" && <button type="button" className="btn-ghost btn-sm ml-auto" onClick={queue.reload}>Refresh</button>}
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line">
+        <div role="tablist" aria-label="Merchant payments" className="tabs !border-b-0">
+          {tabs.map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} className="tab" onClick={() => { setTab(id); setNotice(null); }}>{label}</button>
+          ))}
+        </div>
+        {tab === "waiting" && <button type="button" className="btn-ghost btn-sm mb-2" onClick={queue.reload}>Refresh</button>}
       </div>
       {notice && <div role="status" className="notice-ok">{notice}</div>}
       {error && tab === "waiting" && <div role="alert" className="notice-bad">{error}</div>}

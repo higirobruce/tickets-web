@@ -5,6 +5,7 @@ import "@fontsource/poppins/600.css";
 import "./globals.css";
 import Nav from "./components/Nav";
 import Footer from "./components/Footer";
+import StaffScreen from "./components/StaffScreen";
 
 export const metadata = {
   title: { default: "TikEventz", template: "%s | TikEventz" },
@@ -21,6 +22,7 @@ export default function RootLayout({ children }) {
         <Nav />
         <div className="flex-1 flex flex-col">{children}</div>
         <Footer />
+        <StaffScreen />
       </body>
     </html>
   );

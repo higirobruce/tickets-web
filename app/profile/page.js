@@ -93,17 +93,19 @@ export default function Profile() {
   ].filter(([, value]) => value);
 
   return (
-    <main className="page py-8 space-y-6 !max-w-3xl">
-      <h1 className="page-title">My profile</h1>
-      <dl className="card divide-y divide-mist text-sm">
-        {details.map(([label, value]) => (
-          <div key={label} className="grid gap-1 px-5 py-3 sm:grid-cols-[200px_1fr]">
-            <dt className="text-ink-soft">{label}</dt>
-            <dd className="font-medium break-words">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <ChangePassword />
+    <main className="page py-9">
+      <div className="max-w-3xl space-y-6">
+        <h1 className="page-title">My profile</h1>
+        <dl className="card divide-y divide-mist text-sm">
+          {details.map(([label, value]) => (
+            <div key={label} className="grid gap-1 px-5 py-3 sm:grid-cols-[200px_1fr]">
+              <dt className="text-ink-soft">{label}</dt>
+              <dd className="font-medium break-words">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <ChangePassword />
+      </div>
     </main>
   );
 }

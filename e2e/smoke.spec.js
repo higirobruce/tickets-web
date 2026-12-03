@@ -116,11 +116,15 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
 
   // Organiser dashboard counts it
   await page.goto(`/organiser/events/${event.slug}`);
-  await expect(page.getByText(event.title)).toBeVisible();
-  await expect(page.getByText("Paid tickets", { exact: true }).locator("..").getByText("1", { exact: true })).toBeVisible();
-  await expect(page.getByText("Complimentary tickets", { exact: true }).locator("..").getByText("0", { exact: true })).toBeVisible();
-  await expect(page.getByText("Checked in", { exact: true }).locator("..").getByText("1", { exact: true })).toBeVisible();
-  await expect(page.getByText("20,000").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: event.title })).toBeVisible();
+  const tile = (name) => page.getByRole("group", { name, exact: true });
+  await expect(tile("Paid tickets").getByText("1", { exact: true })).toBeVisible();
+  await expect(tile("Complimentary").getByText("0", { exact: true })).toBeVisible();
+  await expect(tile("Checked in").getByText("1", { exact: true })).toBeVisible();
+  await expect(tile("Revenue")).toContainText("20,000 BIF");
+  await expect(page.getByRole("region", { name: "Revenue by package" })).toContainText("20,000 BIF · 100%");
+  // Every package has its row, sold or not
+  await expect(page.getByRole("row", { name: /^Regular/ })).toContainText("0 BIF");
 });
 
 test("a new organiser waits for activation, creates an event, and loses access when deactivated", async ({ page, request, browser }) => {
@@ -174,7 +178,7 @@ test("a new organiser waits for activation, creates an event, and loses access w
   await page.getByLabel("Price").first().fill("3000");
   await page.getByRole("button", { name: "Publish event" }).click();
   await expect(page).toHaveURL(/\/organiser\/events\/ui-event-\d+$/);
-  await expect(page.getByText(`UI Event ${suffix}`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: `UI Event ${suffix}` })).toBeVisible();
 
   // The public page shows the uploaded poster through the website's image resizer.
   await page.goto(page.url().replace("/organiser", ""));
@@ -263,4 +267,182 @@ test("the number of tickets goes up to ten, and no higher than what is left", as
   await page.getByRole("radio", { name: /Regular/ }).click();
   await count.selectOption("10");
   await expect(page.getByRole("button", { name: "Pay 50,000 BIF" })).toBeVisible();
+});
+
+test("the menu follows the account, and the events page sorts events into tabs", async ({ page, request, browser }) => {
+  const { token, event, organiser } = await seed(request);
+  const headers = { Authorization: `Bearer ${token}` };
+  const add = async (title, more = {}) => {
+    const res = await request.post(`${API}/events`, {
+      headers,
+      data: { title, artist: "Someone", date: "2030-06-15T19:00:00.000Z", location: "Tab Hall", imageUrl: "https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?w=800", packages: [], ...more },
+    });
+    expect(res.ok()).toBeTruthy();
+    return res.json();
+  };
+  const say = async (made, action) => expect((await request.post(`${API}/events/${made._id}/status`, { headers, data: { action } })).ok()).toBeTruthy();
+  await add(`Draft Night ${suffix}`, { published: false, date: "2030-07-15T19:00:00.000Z" });
+  await say(await add(`Moved Night ${suffix}`, { date: "2030-08-15T19:00:00.000Z" }), "postpone");
+  await say(await add(`Dropped Night ${suffix}`), "cancel");
+  // The API takes no event in the past, so one is moved there in the database.
+  const old = await add(`Old Night ${suffix}`);
+  const db = await mongoose.createConnection(process.env.E2E_DB).asPromise();
+  await db.collection("events").updateOne({ slug: old.slug }, { $set: { date: new Date("2020-06-15T19:00:00Z"), endDate: new Date("2020-06-15T23:00:00Z") } });
+  await db.close();
+
+  const signIn = async (on, who) => {
+    await on.goto("/organiser");
+    await on.getByLabel("Your username").fill(who.email);
+    await on.getByLabel("Password").fill(who.password);
+    await on.getByRole("button", { name: "Sign in" }).click();
+    await expect(on.getByRole("button", { name: /^Account:/ })).toBeVisible();
+  };
+  await signIn(page, organiser);
+
+  const menu = page.getByRole("navigation", { name: "Main" });
+  await expect(menu.getByRole("link")).toHaveText(["Events", "Team", "Scan tickets"]);
+  await expect(menu.getByRole("link", { name: "Events" })).toHaveAttribute("aria-current", "page");
+
+  const titles = page.getByRole("article").getByRole("heading");
+  const tab = (name) => page.getByRole("group", { name: "Show events" }).getByRole("button", { name: new RegExp(`^${name}`) });
+  // Drafts and postponed events are still to come, so they show under Upcoming too, labelled.
+  await expect(tab("Upcoming")).toHaveText("Upcoming · 3");
+  await expect(titles).toHaveText([`Moved Night ${suffix}`, `Draft Night ${suffix}`, event.title]);
+  await expect(page.getByRole("article").filter({ hasText: "Draft Night" }).getByText("Draft", { exact: true })).toBeVisible();
+  await expect(page.getByRole("article").filter({ hasText: "Moved Night" }).getByText("Postponed", { exact: true })).toBeVisible();
+  for (const [name, title] of [["Past", "Old"], ["Cancelled", "Dropped"], ["Postponed", "Moved"], ["Drafts", "Draft"]]) {
+    await tab(name).click();
+    await expect(tab(name)).toHaveText(`${name} · 1`);
+    await expect(titles).toHaveText([`${title} Night ${suffix}`]);
+  }
+
+  await tab("Upcoming").click();
+  await page.getByLabel("Search events or venues").fill("tab hall");
+  await expect(titles).toHaveCount(2);
+  await page.getByLabel("Search events or venues").fill("nowhere at all");
+  await page.getByRole("button", { name: "Clear the search" }).click();
+  await expect(titles).toHaveCount(3);
+
+  await menu.getByRole("link", { name: "Team" }).click();
+  await expect(page.getByRole("heading", { name: "Team" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Team" })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("link", { name: "Events" })).not.toHaveAttribute("aria-current", "page");
+
+  // The admin's menu; merchant payments are reached from Payments and keep it highlighted.
+  const desk = await (await browser.newContext()).newPage();
+  await signIn(desk, admin);
+  const adminMenu = desk.getByRole("navigation", { name: "Main" });
+  await expect(adminMenu.getByRole("link")).toHaveText(["Overview", "Events", "Payments", "Team", "Scan tickets"]);
+  await adminMenu.getByRole("link", { name: "Payments" }).click();
+  await desk.getByRole("link", { name: "Merchant payments" }).click();
+  await expect(desk).toHaveURL("/agent");
+  await expect(adminMenu.getByRole("link", { name: "Payments" })).toHaveAttribute("aria-current", "page");
+});
+
+test("an event's sections, its More menu and a duplicate; the admin's payments", async ({ page, request, browser }) => {
+  const { token, event, organiser } = await seed(request);
+  const headers = { Authorization: `Bearer ${token}` };
+  const paid = await request.post(`${API}/payments/start`, {
+    data: { provider: "mock", eventId: event._id, packageId: event.packages[0]._id, quantity: 2, phone: "79555123" },
+  });
+  expect(paid.ok()).toBeTruthy();
+  const gateEmail = `door-${suffix}@example.com`;
+  expect((await request.post(`${API}/users/staff`, { headers, data: { firstName: "Door", email: gateEmail, password: "gate-pass-1", events: [] } })).ok()).toBeTruthy();
+
+  const signIn = async (on, who) => {
+    await on.goto("/organiser");
+    await on.getByLabel("Your username").fill(who.email);
+    await on.getByLabel("Password").fill(who.password);
+    await on.getByRole("button", { name: "Sign in" }).click();
+    await expect(on.getByRole("button", { name: /^Account:/ })).toBeVisible();
+  };
+  await signIn(page, organiser);
+  // Signed-in work screens have no public footer
+  await expect(page.locator("body > footer")).toBeHidden();
+
+  await page.goto(`/organiser/events/${event.slug}`);
+  const sections = page.getByRole("navigation", { name: "Event sections" });
+  await expect(sections.getByRole("link")).toHaveText(["Overview", "Packages", "Attendees", "Complimentary", "Messages", "Gate staff", "Staff badges"]);
+  const open = async (name) => {
+    await sections.getByRole("link", { name }).click();
+    await expect(sections.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+  };
+
+  await open("Packages");
+  await expect(page.getByRole("row", { name: /^Regular/ })).toContainText("5,000 BIF");
+  await open("Attendees");
+  await expect(page.getByRole("button", { name: "Download CSV" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tickets" }).getByRole("row")).toHaveCount(3);
+  await open("Complimentary");
+  await page.getByRole("button", { name: "Issue tickets" }).click();
+  await expect(page.getByText(/^Issued 1 ticket:/)).toBeVisible();
+  await open("Messages");
+  await expect(page.getByRole("button", { name: "Send SMS" })).toBeVisible();
+  await open("Gate staff");
+  await page.getByRole("button", { name: `Add ${gateEmail}` }).click();
+  await expect(page.getByRole("button", { name: `Take off ${gateEmail}` })).toBeVisible();
+  await expect(page.getByText("On this event", { exact: true })).toBeVisible();
+  // The section is in the address, so a reload stays on it
+  await page.reload();
+  await expect(page.getByRole("button", { name: `Take off ${gateEmail}` })).toBeVisible();
+  await open("Staff badges");
+  await expect(page.getByRole("heading", { name: "Staff badges" })).toBeVisible();
+  await open("Overview");
+  await expect(page.getByRole("group", { name: "Complimentary", exact: true }).getByText("1", { exact: true })).toBeVisible();
+
+  // More: postpone, take it back
+  page.on("dialog", (dialog) => dialog.accept());
+  const status = page.getByRole("region", { name: "Event status" });
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("button", { name: "Postpone event" }).click();
+  await expect(status.getByText("Postponed", { exact: true })).toBeVisible();
+  await status.getByRole("button", { name: "Undo postponement" }).click();
+  await expect(status.getByText("Upcoming", { exact: true })).toBeVisible();
+
+  // More: duplicate. The form is filled but for the dates, and nothing exists until it is published.
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("link", { name: "Duplicate event" }).click();
+  await expect(page.getByText(`Copied from ${event.title}`)).toBeVisible();
+  await expect(page.getByLabel("Event title")).toHaveValue(event.title);
+  await expect(page.getByLabel("Venue")).toHaveValue("City Arena");
+  await expect(page.getByLabel("Price").first()).toHaveValue("5000");
+  await expect(page.getByLabel("Start date and time")).toHaveValue("");
+  const mine = async () => (await (await request.get(`${API}/events/mine`, { headers })).json()).length;
+  expect(await mine()).toBe(1);
+  await page.getByLabel("Start date and time").fill("2031-01-01T18:00");
+  await page.getByLabel("End date and time").fill("2031-01-01T23:00");
+  await page.getByRole("button", { name: "Publish event" }).click();
+  // The copy gets an address of its own
+  await expect(page).toHaveURL(/\/organiser\/events\/smoke-concert-[\d-]+$/);
+  expect(page.url()).not.toMatch(new RegExp(`/${event.slug}$`));
+  await expect(page.getByRole("group", { name: "Paid tickets", exact: true }).getByText("0", { exact: true })).toBeVisible();
+  expect(await mine()).toBe(2);
+
+  // The admin's payments: names, counts, filters, hidden digits and the export
+  const desk = await (await browser.newContext()).newPage();
+  await signIn(desk, admin);
+  await desk.goto("/admin/payments");
+  await desk.getByLabel("Event", { exact: true }).selectOption(event._id);
+  const row = desk.getByRole("region", { name: "Payments" }).getByRole("row").filter({ hasText: event.title });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(`${event.title} · Regular`);
+  await expect(row).toContainText("10,000 BIF");
+  await expect(row).toContainText("+257 79••••23");
+  await row.getByRole("button", { name: "+257 79••••23" }).click();
+  await expect(row).toContainText("+25779555123");
+  await expect(desk.getByRole("button", { name: "Paid 1" })).toBeVisible();
+  await desk.getByRole("button", { name: "Failed 0" }).click();
+  await expect(desk.getByText("No payments match.")).toBeVisible();
+  await expect(desk.getByLabel("Status")).toHaveValue("FAILED");
+  await desk.getByLabel("Status").selectOption("");
+  await desk.getByLabel("Date").selectOption("custom");
+  await desk.getByLabel("From").fill("2020-01-01");
+  await desk.getByLabel("To", { exact: true }).fill("2020-01-02");
+  await expect(desk.getByText("No payments match.")).toBeVisible();
+  await desk.getByLabel("Date").selectOption("1");
+  await expect(row).toHaveCount(1);
+  const [file] = await Promise.all([desk.waitForEvent("download"), desk.getByRole("button", { name: "Export CSV" }).click()]);
+  const csv = require("fs").readFileSync(await file.path(), "utf8").trim().split("\n");
+  expect(csv).toHaveLength(2);
+  expect(csv[1]).toContain(`${event.title},Regular,mock,SUCCESSFUL,10000,BIF,25779555123`);
 });

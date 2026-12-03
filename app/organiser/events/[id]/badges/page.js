@@ -5,6 +5,8 @@ import Link from "next/link";
 import { api } from "@/app/lib/api";
 import { download } from "@/app/lib/badges";
 import { managePath } from "@/app/lib/events";
+import Breadcrumb from "@/app/components/Breadcrumb";
+import EventTabs from "@/app/components/EventTabs";
 import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
 import Pager, { placeOf } from "@/app/components/Pager";
@@ -62,7 +64,7 @@ export default function BadgesPage() {
   if (error && !setup) {
     return (
       <Message title="Staff badges unavailable" text={error}>
-        <Link href="/organiser" className="btn-primary">My events</Link>
+        <Link href="/organiser" className="btn-primary">Events</Link>
       </Message>
     );
   }
@@ -71,11 +73,13 @@ export default function BadgesPage() {
   const total = Object.values(setup.counts).reduce((n, c) => n + c.active + c.revoked, 0);
   const printing = role ? setup.roles.find((r) => r.key === role)?.label : controls.search ? "matching your search" : "all active";
   return (
-    <main className="page py-8 space-y-6">
+    <main className="page py-7 space-y-5">
+      <Breadcrumb items={[["Events", "/organiser"], [setup.event.title, managePath({ slug: id, _id: id })], ["Staff badges"]]} />
+      <h1 className="page-title break-words">{setup.event.title}</h1>
+      <EventTabs base={managePath({ slug: id, _id: id })} current="badges" />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href={managePath({ slug: id, _id: id })} className="text-sm link">{setup.event.title}</Link>
-          <h1 className="page-title">Staff badges</h1>
+          <h2 className="section-title">Staff badges</h2>
           <p className="text-sm text-ink-soft">Badges for the people who work this event. Each has a staff ID and a QR code that the gate scans.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -129,7 +133,7 @@ export default function BadgesPage() {
       </section>
 
       <section aria-label="Print the badges" className="card p-5 space-y-3">
-        <h2 className="font-display font-medium">Print</h2>
+        <h2 className="text-base">Print</h2>
         <p className="text-sm text-ink-soft">A PDF at ID-card size (85.6 × 54 mm) with the event, the person, their role colour and QR. Revoked badges are left out. It follows the role and search above.</p>
         <div className="flex flex-wrap items-end gap-3">
           <FilterField id="badge-layout" label="Layout" value={layout} onChange={setLayout} options={LAYOUTS} width="!w-80 max-w-full" />
@@ -139,7 +143,7 @@ export default function BadgesPage() {
 
       <section aria-label="Staff scans" className="card p-5 space-y-3">
         <button type="button" className="flex w-full items-center justify-between text-left" aria-expanded={scansOpen} onClick={() => setScansOpen(!scansOpen)}>
-          <h2 className="font-display font-medium">Staff scans</h2>
+          <h2 className="text-base">Staff scans</h2>
           <span className="text-sm text-brand">{scansOpen ? "Hide" : "Show"}</span>
         </button>
         <p className="text-sm text-ink-soft">Every time a badge was scanned at a gate. Ticket scans are kept apart.</p>

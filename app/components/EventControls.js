@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { api } from "@/app/lib/api";
 import { EVENT_STATES, endOf, eventState, managePath } from "@/app/lib/events";
-import { formatRange } from "@/app/lib/format";
+import { eventTime, formatDateTime } from "@/app/lib/format";
 
 const EXPLAIN = {
   upcoming: "Tickets are on sale until the event ends.",
@@ -13,12 +14,13 @@ const EXPLAIN = {
   cancelled: "Ticket sales are closed.",
 };
 
-/** The event's state, which follows its dates, and the two things only a person can say about it. */
-export default function EventControls({ event, onChanged }) {
+/**
+ * The things only a person can say about an event: that it is postponed or cancelled, and taking that
+ * back. Each is confirmed first. Its state otherwise follows its dates.
+ */
+export function useEventActions(event, onChanged) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const state = eventState(event);
-  const over = endOf(event) <= new Date();
 
   async function act(action, question) {
     if (!window.confirm(question)) return;
@@ -34,30 +36,99 @@ export default function EventControls({ event, onChanged }) {
     }
   }
 
-  const button = (label, action, question) => (
-    <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => act(action, question)}>{label}</button>
+  return {
+    busy,
+    error,
+    postpone: () => act("postpone", `Postpone ${event.title}? Ticket sales stop until you save a new start date. Tickets already sold stay valid. Buyers are not told automatically.`),
+    cancel: () => act("cancel", `Cancel ${event.title}? Ticket sales stop and the event shows as cancelled. Buyers are not told or refunded automatically.`),
+    resume: () => act("resume", `Put ${event.title} back on? Ticket sales open again.`),
+  };
+}
+
+/** "Updated just now", "Updated 3 min ago": kept current while the screen is open. */
+export function Updated({ at, onRefresh }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, [at]);
+  if (!at) return null;
+  const minutes = Math.floor((now - at.getTime()) / 60000);
+  return (
+    <span className="text-[13px] text-muted whitespace-nowrap">
+      Updated {minutes < 1 ? "just now" : `${minutes} min ago`}
+      {onRefresh && <> · <button type="button" className="link" onClick={onRefresh}>Refresh</button></>}
+    </span>
   );
-  const resume = () => `Put ${event.title} back on? Ticket sales open again.`;
+}
+
+/** The strip under the event's name: its state and dates, what that means for sales, and how fresh the figures are. */
+export function EventStatus({ event, actions, refreshedAt, onRefresh }) {
+  const state = eventState(event);
+  const end = endOf(event);
+  const over = end <= new Date();
+  const sameDay = eventTime(event.date).isSame(eventTime(end), "day");
+  const until = eventTime(end).format(sameDay ? "HH:mm" : "ddd D MMM, HH:mm");
 
   return (
-    <section aria-label="Event status" className="card p-5 flex flex-wrap items-center justify-between gap-4">
-      <div className="space-y-1 min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={EVENT_STATES[state].chip}>{EVENT_STATES[state].label}</span>
-          <span className="text-sm font-medium">{formatRange(event.date, endOf(event))}</span>
-        </div>
-        <p className="text-sm text-ink-soft">{EXPLAIN[state]}</p>
-        {error && <div role="alert" className="notice-bad">{error}</div>}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {state === "postponed" && <Link href={`${managePath(event)}/edit`} className="btn-primary btn-sm">Set new date</Link>}
-        {(state === "upcoming" || state === "ongoing") &&
-          button("Postpone", "postpone", `Postpone ${event.title}? Ticket sales stop until you save a new start date. Tickets already sold stay valid. Buyers are not told automatically.`)}
-        {(state === "upcoming" || state === "ongoing" || state === "postponed") &&
-          button("Cancel event", "cancel", `Cancel ${event.title}? Ticket sales stop and the event shows as cancelled. Buyers are not told or refunded automatically.`)}
-        {state === "postponed" && !over && button("Undo postponement", "resume", resume())}
-        {state === "cancelled" && !over && button("Undo cancellation", "resume", resume())}
-      </div>
+    <section aria-label="Event status" className="card px-5 py-3.5 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
+      <span className={EVENT_STATES[state].chip}>{EVENT_STATES[state].label}</span>
+      <span className="font-medium">{formatDateTime(event.date)} → {until}</span>
+      <span className="text-ink-soft">{EXPLAIN[state]}</span>
+      {state === "postponed" && <Link href={`${managePath(event)}/edit`} className="btn-primary btn-sm">Set new date</Link>}
+      {state === "postponed" && !over && <button type="button" className="btn-ghost btn-sm" disabled={actions.busy} onClick={actions.resume}>Undo postponement</button>}
+      {state === "cancelled" && !over && <button type="button" className="btn-ghost btn-sm" disabled={actions.busy} onClick={actions.resume}>Undo cancellation</button>}
+      <span className="ml-auto"><Updated at={refreshedAt} onRefresh={onRefresh} /></span>
+      {actions.error && <div role="alert" className="notice-bad w-full">{actions.error}</div>}
     </section>
+  );
+}
+
+/** Postpone, duplicate and cancel, behind "More" so none of them is pressed by accident. */
+export function MoreMenu({ event, actions }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  const state = eventState(event);
+  const live = state === "upcoming" || state === "ongoing";
+  const cancellable = live || state === "postponed";
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e) => { if (!root.current.contains(e.target)) setOpen(false); };
+    const escape = (e) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      root.current.querySelector("button").focus();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  const row = "block w-full rounded-lg px-3 py-2.5 text-left text-sm cursor-pointer hover:bg-brand-soft";
+  const choose = (action) => () => { setOpen(false); action(); };
+
+  return (
+    <div ref={root} className="relative">
+      <button type="button" className="btn-ghost !text-ink" aria-expanded={open} disabled={actions.busy} onClick={() => setOpen(!open)}>
+        More
+        <ChevronDownIcon aria-hidden="true" className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="card absolute left-0 z-20 mt-2 w-52 p-1.5 shadow-lg sm:left-auto sm:right-0">
+          {live && <button type="button" className={row} onClick={choose(actions.postpone)}>Postpone event</button>}
+          <Link href={`/organiser/events/new?from=${event.slug || event._id}`} className={row}>Duplicate event</Link>
+          {cancellable && (
+            <div className="mt-1 border-t border-hair pt-1">
+              <button type="button" className={`${row} font-medium text-bad`} onClick={choose(actions.cancel)}>Cancel event…</button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

@@ -190,50 +190,53 @@ export default function TeamPage() {
     : [["Your gate staff", "staff"]];
 
   return (
-    <main className="page py-8 space-y-6 !max-w-3xl">
+    <main className="page py-9 space-y-6">
       <div className="space-y-1">
-        <Link href="/organiser" className="text-sm link">{isAdmin ? "All events" : "My events"}</Link>
-        <h1 className="page-title">{isAdmin ? "Gate staff and agents" : "Gate staff"}</h1>
+        <h1 className="page-title">Team</h1>
         <p className="text-sm text-ink-soft">
           Gate staff admit tickets at <Link href="/scan" className="link">/scan</Link>.
           {isAdmin && " Agents confirm merchant code payments."} Each person works only on the events you choose for them.
         </p>
       </div>
 
-      <form onSubmit={add} aria-label="Add a person" className="card p-5 grid gap-3 sm:grid-cols-2">
-        {isAdmin && (
+      <div className="grid items-start gap-6 lg:grid-cols-[26rem_1fr]">
+        <form onSubmit={add} aria-label="Add a person" className="card p-5 grid gap-3 sm:grid-cols-2">
+          {isAdmin && (
+            <div className="sm:col-span-2">
+              <label htmlFor="role" className="label">Account type</label>
+              <select id="role" className="input" value={form.role} onChange={set("role")}>
+                <option value="staff">Gate staff</option>
+                <option value="agent">Agent</option>
+              </select>
+            </div>
+          )}
+          <div><label htmlFor="firstName" className="label">First name</label><input id="firstName" className="input" value={form.firstName} onChange={set("firstName")} /></div>
+          <div><label htmlFor="lastName" className="label">Last name</label><input id="lastName" className="input" value={form.lastName} onChange={set("lastName")} /></div>
+          <div><label htmlFor="email" className="label">Email (their username)</label><input id="email" type="email" className="input" value={form.email} onChange={set("email")} /></div>
+          <div><label htmlFor="password" className="label">Password</label><input id="password" type="text" className="input" value={form.password} onChange={set("password")} autoComplete="off" /></div>
           <div className="sm:col-span-2">
-            <label htmlFor="role" className="label">Account type</label>
-            <select id="role" className="input" value={form.role} onChange={set("role")}>
-              <option value="staff">Gate staff</option>
-              <option value="agent">Agent</option>
-            </select>
+            <EventChecklist events={events} chosen={form.events} onChange={(chosen) => setForm({ ...form, events: chosen })} all={form.allEvents} onAll={(all) => setForm({ ...form, allEvents: all })} scope={isAdmin ? undefined : "own"} legend="Events they work on" />
           </div>
-        )}
-        <div><label htmlFor="firstName" className="label">First name</label><input id="firstName" className="input" value={form.firstName} onChange={set("firstName")} /></div>
-        <div><label htmlFor="lastName" className="label">Last name</label><input id="lastName" className="input" value={form.lastName} onChange={set("lastName")} /></div>
-        <div><label htmlFor="email" className="label">Email (their username)</label><input id="email" type="email" className="input" value={form.email} onChange={set("email")} /></div>
-        <div><label htmlFor="password" className="label">Password</label><input id="password" type="text" className="input" value={form.password} onChange={set("password")} autoComplete="off" /></div>
-        <div className="sm:col-span-2">
-          <EventChecklist events={events} chosen={form.events} onChange={(chosen) => setForm({ ...form, events: chosen })} all={form.allEvents} onAll={(all) => setForm({ ...form, allEvents: all })} scope={isAdmin ? undefined : "own"} legend="Events they work on" />
-        </div>
-        {error && <div role="alert" className="notice-bad sm:col-span-2">{error}</div>}
-        <div className="sm:col-span-2">
-          <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Adding..." : `Add ${NAME[isAdmin ? form.role : "staff"]}`}</button>
-        </div>
-      </form>
+          {error && <div role="alert" className="notice-bad sm:col-span-2">{error}</div>}
+          <div className="sm:col-span-2">
+            <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Adding..." : `Add ${NAME[isAdmin ? form.role : "staff"]}`}</button>
+          </div>
+        </form>
 
-      {!members && !error && <Loader />}
-      {members && members.length >= TOOLS_FROM && (
-        <div className="flex flex-wrap gap-3 items-end">
-          <SearchField id="team-search" value={text} onChange={setText} placeholder="Name or email" />
+        <div className="min-w-0 space-y-6">
+          {!members && !error && <Loader />}
+          {members && members.length >= TOOLS_FROM && (
+            <div className="flex flex-wrap gap-3 items-end">
+              <SearchField id="team-search" value={text} onChange={setText} placeholder="Name or email" />
+            </div>
+          )}
+          {members && groups.map(([title, role]) => {
+            const all = members.filter((m) => m.role === role);
+            const group = needle ? all.filter((m) => [m.firstName, m.lastName, m.email, m.organiserName].filter(Boolean).join(" ").toLowerCase().includes(needle)) : all;
+            return <Group key={role} title={title} role={role} group={group} everyone={all.length} needle={needle} events={events} isAdmin={isAdmin} onChanged={load} onError={setError} />;
+          })}
         </div>
-      )}
-      {members && groups.map(([title, role]) => {
-        const all = members.filter((m) => m.role === role);
-        const group = needle ? all.filter((m) => [m.firstName, m.lastName, m.email, m.organiserName].filter(Boolean).join(" ").toLowerCase().includes(needle)) : all;
-        return <Group key={role} title={title} role={role} group={group} everyone={all.length} needle={needle} events={events} isAdmin={isAdmin} onChanged={load} onError={setError} />;
-      })}
+      </div>
     </main>
   );
 }

@@ -16,20 +16,29 @@ const emptyPackage = () => ({ title: "", price: "", currency: "BIF", capacity: "
 const clock = (input) => Date.parse(`${input}Z`);
 const asInput = (time) => new Date(time).toISOString().slice(0, 16);
 
-/** Create or edit an event. Pass `event` to edit. */
-export default function EventForm({ event }) {
+/** The fields a duplicate takes over: everything but the dates, sales and "sold out". */
+function packagesOf(source, copy) {
+  return source.packages.map((p) => {
+    const kept = copy ? { title: p.title, currency: p.currency } : p;
+    return { ...emptyPackage(), ...kept, price: String(p.price ?? ""), capacity: p.capacity ?? "" };
+  });
+}
+
+/** Create or edit an event. Pass `event` to edit, or `copyOf` to start a new one from another. */
+export default function EventForm({ event, copyOf }) {
   const router = useRouter();
+  const source = event || copyOf;
   const [form, setForm] = useState({
-    title: event?.title || "",
-    artist: event?.artist || "",
-    location: event?.location || "",
-    imageUrl: event?.imageUrl || "",
-    description: event?.description || "",
+    title: source?.title || "",
+    artist: source?.artist || "",
+    location: source?.location || "",
+    imageUrl: source?.imageUrl || "",
+    description: source?.description || "",
     date: event?.date ? toDateInput(event.date) : "",
     endDate: event?.date ? toDateInput(endOf(event)) : "",
     published: event ? event.published !== false : true,
-    packages: event?.packages?.length
-      ? event.packages.map((p) => ({ ...emptyPackage(), ...p, price: String(p.price ?? ""), capacity: p.capacity ?? "" }))
+    packages: source?.packages?.length
+      ? packagesOf(source, !event)
       : [{ ...emptyPackage(), title: "Regular" }],
   });
   const [error, setError] = useState(null);
@@ -96,6 +105,8 @@ export default function EventForm({ event }) {
       endDate: fromDateInput(form.endDate),
       published: form.published,
       packages,
+      // An admin copying an organiser's event keeps it theirs; the server ignores this from anyone else.
+      ...(copyOf?.owner && { owner: copyOf.owner }),
     };
     setSaving(true);
     const request = event ? api.put(`/events/${event._id}`, body) : api.post("/events", body);

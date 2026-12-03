@@ -1,57 +1,61 @@
 "use client";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Pie, Bar } from "react-chartjs-2";
-import {
-  Chart as ChartJS,
-  ArcElement,
-  Tooltip,
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  Title,
-  Legend,
-} from "chart.js";
 import Loader from "@/app/components/Loader";
-import { api } from "@/app/lib/api";
-import OrganiserTools from "@/app/components/OrganiserTools";
 import Message from "@/app/components/Message";
-import EventControls from "@/app/components/EventControls";
-import { eventPath, managePath } from "@/app/lib/events";
+import Breadcrumb from "@/app/components/Breadcrumb";
+import { EventStatus, MoreMenu, useEventActions } from "@/app/components/EventControls";
+import EventTabs, { EVENT_TABS } from "@/app/components/EventTabs";
+import EventOverview from "@/app/components/EventOverview";
+import EventPackages from "@/app/components/EventPackages";
+import EventStaff from "@/app/components/EventStaff";
 import TicketList from "@/app/components/TicketList";
+import { AttendeeDownload, ComplimentaryTickets, MessageHolders } from "@/app/components/OrganiserTools";
+import { api } from "@/app/lib/api";
+import { eventPath, managePath } from "@/app/lib/events";
 
-ChartJS.register(ArcElement, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
-ChartJS.defaults.font.family = "Poppins, sans-serif";
-ChartJS.defaults.color = "#4a4a6a";
+function Dashboard({ data, refreshedAt, load }) {
+  const { event, totals, byPackage } = data;
+  const actions = useEventActions(event, load);
+  const asked = useSearchParams().get("tab");
+  const tab = EVENT_TABS.some(([id]) => id === asked) && asked !== "badges" ? asked : "overview";
 
-const palette = {
-  backgroundColor: [
-    "rgba(123, 31, 162, 0.8)",
-    "rgba(245, 166, 35, 0.8)",
-    "rgba(18, 52, 116, 0.8)",
-    "rgba(100, 97, 252, 0.8)",
-    "rgba(186, 142, 214, 0.8)",
-    "rgba(45, 10, 63, 0.8)",
-  ],
-  borderColor: [
-    "rgba(123, 31, 162, 1)",
-    "rgba(245, 166, 35, 1)",
-    "rgba(18, 52, 116, 1)",
-    "rgba(100, 97, 252, 1)",
-    "rgba(186, 142, 214, 1)",
-    "rgba(45, 10, 63, 1)",
-  ],
-  borderWidth: 1,
-};
-
-function Tile({ label, value, hint }) {
   return (
-    <div className="card p-5 flex flex-col">
-      <div className="text-sm text-ink-soft">{label}</div>
-      <div className="font-display font-semibold text-2xl lg:text-3xl tabular-nums break-words">{value}</div>
-      {hint && <div className="text-xs text-ink-soft">{hint}</div>}
-    </div>
+    <main className="page py-7 space-y-5">
+      <Breadcrumb items={[["Events", "/organiser"], [event.title]]} />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="page-title break-words">{event.title}</h1>
+          <div className="mt-1 text-[15px] text-ink-soft">{[event.location, event.artist].filter(Boolean).join(" · ")}</div>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          {event.published !== false && !event.offSale && <Link href={eventPath(event)} className="btn-ghost">Public page</Link>}
+          <Link href={`${managePath(event)}/edit`} className="btn-primary">Edit event</Link>
+          <MoreMenu event={event} actions={actions} />
+        </div>
+      </div>
+
+      {event.published === false && <div className="notice-warn">This event is a draft: only you can see it, and nobody can buy tickets yet.</div>}
+      {event.offSale && (
+        <div className="notice-warn">The organiser of this event is not active, so it is off sale and off the public site. Tickets already sold stay valid.</div>
+      )}
+
+      <EventStatus event={event} actions={actions} refreshedAt={refreshedAt} onRefresh={load} />
+      <EventTabs base={managePath(event)} current={tab} />
+
+      {tab === "overview" && <EventOverview event={event} totals={totals} byPackage={byPackage} />}
+      {tab === "packages" && <EventPackages event={event} />}
+      {tab === "attendees" && (
+        <div className="space-y-4">
+          <AttendeeDownload event={event} />
+          <TicketList event={event._id} refreshedAt={refreshedAt} />
+        </div>
+      )}
+      {tab === "complimentary" && <ComplimentaryTickets event={event} onChanged={load} />}
+      {tab === "messages" && <MessageHolders event={event} />}
+      {tab === "staff" && <EventStaff event={event} />}
+    </main>
   );
 }
 
@@ -68,7 +72,7 @@ export default function EventDashboard() {
         setData(res);
         setRefreshedAt(new Date());
         // An old bookmark with a database id moves to the event's own address.
-        if (res.event.slug && res.event.slug !== id) router.replace(managePath(res.event));
+        if (res.event.slug && res.event.slug !== id) router.replace(`${managePath(res.event)}${window.location.search}`);
       })
       .catch((err) => setError(`${err.message || err}`));
   }
@@ -82,118 +86,10 @@ export default function EventDashboard() {
   if (error) {
     return (
       <Message title="Dashboard unavailable" text={error}>
-        <Link href="/organiser" className="btn-primary">My events</Link>
+        <Link href="/organiser" className="btn-primary">Events</Link>
       </Message>
     );
   }
   if (!data) return <main className="page py-8"><Loader /></main>;
-
-  const { event, totals, byPackage } = data;
-  const revenue = totals.revenue || [];
-  const multiCurrency = new Set(byPackage.map((p) => p.currency)).size > 1;
-  const labels = byPackage.map((p) => (multiCurrency ? `${p.title} (${p.currency})` : p.title));
-  const capacityHint =
-    totals.tickets > 0 ? `${Math.round((totals.consumed / totals.tickets) * 100)}% of ${totals.tickets.toLocaleString()} tickets` : null;
-
-  return (
-    <main className="page py-8 space-y-6">
-      <div className="flex flex-row flex-wrap gap-3 items-start justify-between">
-        <div>
-          <Link href="/organiser" className="text-sm link">
-            My events
-          </Link>
-          <h1 className="page-title">{event.title}</h1>
-          <div className="text-sm text-ink-soft">
-            {event.location} · {event.artist}
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2 text-sm">
-          <Link href={`/organiser/events/${id}/edit`} className="btn-secondary btn-sm">
-            Edit
-          </Link>
-          {event.published !== false && !event.offSale && (
-            <Link href={eventPath(event)} className="btn-ghost btn-sm">
-              Public page
-            </Link>
-          )}
-          <Link href={`/organiser/events/${id}/badges`} className="btn-ghost btn-sm">
-            Staff badges
-          </Link>
-          <button type="button" onClick={load} className="btn-ghost btn-sm">
-            Refresh
-          </button>
-        </div>
-      </div>
-
-      {event.offSale && (
-        <div className="notice-warn">The organiser of this event is not active, so it is off sale and off the public site. Tickets already sold stay valid.</div>
-      )}
-
-      <EventControls event={event} onChanged={load} />
-
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        <Tile label="Paid tickets" value={totals.paid.toLocaleString()} hint="Bought online or by merchant code" />
-        <Tile label="Complimentary tickets" value={(totals.complimentary ?? 0).toLocaleString()} hint="Free: guests, press, sponsors" />
-        {revenue.length === 0 ? (
-          <Tile label="Revenue" value="0" />
-        ) : (
-          revenue.map((r) => (
-            <Tile key={r.currency} label={`Revenue (${r.currency})`} value={(r.amount ?? 0).toLocaleString()} />
-          ))
-        )}
-        <Tile label="Checked in" value={totals.consumed.toLocaleString()} hint={capacityHint} />
-        <Tile label="Not yet used" value={totals.pending.toLocaleString()} />
-      </div>
-
-      {byPackage.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="card p-5 flex flex-col items-center space-y-3">
-            <h2 className="text-sm font-medium">Revenue by package</h2>
-            <div className="w-full max-w-72"><Pie data={{ labels, datasets: [{ label: "Revenue", data: byPackage.map((p) => p.revenue), ...palette }] }} /></div>
-          </div>
-          <div className="card p-5 flex flex-col items-center space-y-3">
-            <h2 className="text-sm font-medium">Tickets by package</h2>
-            <Bar
-              data={{
-                labels,
-                datasets: [
-                  { label: "Paid", data: byPackage.map((p) => p.paid), backgroundColor: palette.backgroundColor[0], borderColor: palette.borderColor[0], borderWidth: 1 },
-                  { label: "Complimentary", data: byPackage.map((p) => p.complimentary), backgroundColor: palette.backgroundColor[1], borderColor: palette.borderColor[1], borderWidth: 1 },
-                ],
-              }}
-              options={{ scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } }}
-            />
-          </div>
-          <div className="card p-5 overflow-x-auto">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Package</th>
-                  <th className="num">Paid</th>
-                  <th className="num">Free</th>
-                  <th className="num">In</th>
-                  <th className="num">Revenue</th>
-                </tr>
-              </thead>
-              <tbody>
-                {byPackage.map((p) => (
-                  <tr key={`${p.title}-${p.currency}`}>
-                    <td>{p.title}</td>
-                    <td className="num">{p.paid}</td>
-                    <td className="num">{p.complimentary}</td>
-                    <td className="num">{p.consumed}</td>
-                    <td className="num">{(p.revenue ?? 0).toLocaleString()} {p.currency}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      <OrganiserTools event={event} onChanged={load} />
-
-      <TicketList event={id} refreshedAt={refreshedAt} />
-    </main>
-  );
+  return <Dashboard data={data} refreshedAt={refreshedAt} load={load} />;
 }

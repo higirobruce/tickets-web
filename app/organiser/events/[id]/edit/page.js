@@ -2,6 +2,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import EventForm from "@/app/components/EventForm";
+import Breadcrumb from "@/app/components/Breadcrumb";
 import Loader from "@/app/components/Loader";
 import { api } from "@/app/lib/api";
 import { managePath } from "@/app/lib/events";
@@ -23,7 +24,8 @@ export default function EditEvent() {
   }, [id]);
 
   return (
-    <main className="page py-8 space-y-6">
+    <main className="page py-7 space-y-5">
+      <Breadcrumb items={[["Events", "/organiser"], ...(event ? [[event.title, managePath(event)]] : []), ["Edit"]]} />
       <h1 className="page-title">Edit event</h1>
       {error && <div className="notice-bad">{error}</div>}
       {!event && !error && <Loader />}

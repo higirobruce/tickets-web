@@ -7,15 +7,12 @@ import useCountries from "@/app/hooks/useCountries";
 import usePhoneInput from "@/app/hooks/usePhoneInput";
 import { ticketRef } from "@/app/lib/tickets";
 
-/** Organiser actions on the dashboard: complimentary tickets, SMS to holders, attendee export. */
-export default function OrganiserTools({ event, onChanged }) {
+/** Free tickets for guests, press and sponsors. */
+export function ComplimentaryTickets({ event, onChanged }) {
   const packages = event.packages || [];
   const [comp, setComp] = useState({ packageId: packages[0]?._id || "", quantity: 1, note: "" });
   const phone = usePhoneInput(useCountries());
   const [compState, setCompState] = useState({ busy: false, error: null, done: null });
-  const [message, setMessage] = useState("");
-  const [sendState, setSendState] = useState({ busy: false, error: null, done: null });
-  const [downloadError, setDownloadError] = useState(null);
 
   async function issueComplimentary(e) {
     e.preventDefault();
@@ -39,6 +36,36 @@ export default function OrganiserTools({ event, onChanged }) {
     }
   }
 
+  return (
+    <form onSubmit={issueComplimentary} className="card p-5 space-y-3 max-w-xl">
+      <h2 className="text-base">Complimentary tickets</h2>
+      <p className="text-xs text-ink-soft">For guests, press and sponsors. They count against capacity but not revenue.</p>
+      {packages.length === 0 ? (
+        <p className="notice-warn">Add a ticket package to this event first.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-[1fr_72px] gap-2">
+            <select aria-label="Package" className="input" value={comp.packageId} onChange={(e) => setComp({ ...comp, packageId: e.target.value })}>
+              {packages.map((p) => <option key={p._id} value={p._id}>{p.title}</option>)}
+            </select>
+            <input aria-label="Quantity" type="number" min="1" max="50" className="input" value={comp.quantity} onChange={(e) => setComp({ ...comp, quantity: e.target.value })} />
+          </div>
+          <PhoneField ariaLabel="Phone to send the tickets to" phone={phone} placeholder="Phone, optional" />
+          <input aria-label="Note" className="input" placeholder="Note, e.g. Press" value={comp.note} onChange={(e) => setComp({ ...comp, note: e.target.value })} />
+          {compState.error && <div className="notice-bad">{compState.error}</div>}
+          {compState.done && <div className="notice-ok">{compState.done}</div>}
+          <button type="submit" className="btn-secondary btn-sm" disabled={compState.busy || !comp.packageId}>{compState.busy ? "Issuing..." : "Issue tickets"}</button>
+        </>
+      )}
+    </form>
+  );
+}
+
+/** One SMS to everyone who bought a ticket. */
+export function MessageHolders({ event }) {
+  const [message, setMessage] = useState("");
+  const [sendState, setSendState] = useState({ busy: false, error: null, done: null });
+
   async function broadcast(e) {
     e.preventDefault();
     if (!window.confirm("Send this SMS to every phone that bought a ticket? It cannot be undone.")) return;
@@ -51,6 +78,23 @@ export default function OrganiserTools({ event, onChanged }) {
       setSendState({ busy: false, error: `${err.message || err}`, done: null });
     }
   }
+
+  return (
+    <form onSubmit={broadcast} className="card p-5 space-y-3 max-w-xl">
+      <h2 className="text-base">Message ticket holders</h2>
+      <p className="text-xs text-ink-soft">One SMS to every phone that bought a ticket, prefixed with the event name.</p>
+      <textarea aria-label="Message" className="input min-h-24" maxLength={320} placeholder="Doors open at 17:00. Bring your QR code." value={message} onChange={(e) => setMessage(e.target.value)} />
+      <div className="text-xs text-ink-soft text-right">{message.length}/320</div>
+      {sendState.error && <div className="notice-bad">{sendState.error}</div>}
+      {sendState.done && <div className="notice-ok">{sendState.done}</div>}
+      <button type="submit" className="btn-secondary btn-sm" disabled={sendState.busy || !message.trim()}>{sendState.busy ? "Sending..." : "Send SMS"}</button>
+    </form>
+  );
+}
+
+/** Every ticket of the event as a spreadsheet. */
+export function AttendeeDownload({ event }) {
+  const [downloadError, setDownloadError] = useState(null);
 
   async function download() {
     setDownloadError(null);
@@ -69,45 +113,10 @@ export default function OrganiserTools({ event, onChanged }) {
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <form onSubmit={issueComplimentary} className="card p-5 space-y-3">
-        <h3 className="font-display font-medium">Complimentary tickets</h3>
-        <p className="text-xs text-ink-soft">For guests, press and sponsors. They count against capacity but not revenue.</p>
-        {packages.length === 0 ? (
-          <p className="notice-warn">Add a ticket package to this event first.</p>
-        ) : (
-          <>
-            <div className="grid grid-cols-[1fr_72px] gap-2">
-              <select aria-label="Package" className="input" value={comp.packageId} onChange={(e) => setComp({ ...comp, packageId: e.target.value })}>
-                {packages.map((p) => <option key={p._id} value={p._id}>{p.title}</option>)}
-              </select>
-              <input aria-label="Quantity" type="number" min="1" max="50" className="input" value={comp.quantity} onChange={(e) => setComp({ ...comp, quantity: e.target.value })} />
-            </div>
-            <PhoneField ariaLabel="Phone to send the tickets to" phone={phone} placeholder="Phone, optional" />
-            <input aria-label="Note" className="input" placeholder="Note, e.g. Press" value={comp.note} onChange={(e) => setComp({ ...comp, note: e.target.value })} />
-            {compState.error && <div className="notice-bad">{compState.error}</div>}
-            {compState.done && <div className="notice-ok">{compState.done}</div>}
-            <button type="submit" className="btn-secondary btn-sm" disabled={compState.busy || !comp.packageId}>{compState.busy ? "Issuing..." : "Issue tickets"}</button>
-          </>
-        )}
-      </form>
-
-      <form onSubmit={broadcast} className="card p-5 space-y-3">
-        <h3 className="font-display font-medium">Message ticket holders</h3>
-        <p className="text-xs text-ink-soft">One SMS to every phone that bought a ticket, prefixed with the event name.</p>
-        <textarea aria-label="Message" className="input min-h-24" maxLength={320} placeholder="Doors open at 17:00. Bring your QR code." value={message} onChange={(e) => setMessage(e.target.value)} />
-        <div className="text-xs text-ink-soft text-right">{message.length}/320</div>
-        {sendState.error && <div className="notice-bad">{sendState.error}</div>}
-        {sendState.done && <div className="notice-ok">{sendState.done}</div>}
-        <button type="submit" className="btn-secondary btn-sm" disabled={sendState.busy || !message.trim()}>{sendState.busy ? "Sending..." : "Send SMS"}</button>
-      </form>
-
-      <div className="card p-5 space-y-3">
-        <h3 className="font-display font-medium">Attendee list</h3>
-        <p className="text-xs text-ink-soft">Every ticket with phone, buyer, amount and check-in time, as a spreadsheet.</p>
-        {downloadError && <div role="alert" className="notice-bad">{downloadError}</div>}
-        <button type="button" onClick={download} className="btn-ghost btn-sm">Download CSV</button>
-      </div>
+    <div className="card px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-ink-soft">Every ticket with phone, buyer, amount and check-in time, as a spreadsheet.</p>
+      <button type="button" onClick={download} className="btn-ghost btn-sm">Download CSV</button>
+      {downloadError && <div role="alert" className="notice-bad w-full">{downloadError}</div>}
     </div>
   );
 }
