@@ -185,7 +185,7 @@ export default function usePayment(event, eventPackage, provider) {
     timer.current = setTimeout(() => poll(1, gen), delay);
   }
 
-  async function pay(phone, quantity = 1, buyer = undefined, ticketPhone = undefined) {
+  async function pay(phone, quantity = 1, buyer = undefined, ticketPhone = undefined, ticketCountry = undefined) {
     if (isUnresolved() || busyNow.current) return;
     clear();
     const gen = generation.current;
@@ -204,6 +204,7 @@ export default function usePayment(event, eventPackage, provider) {
           quantity,
           phone,
           ticketPhone: ticketPhone || undefined,
+          ticketCountry: ticketPhone ? ticketCountry || undefined : undefined,
           buyer,
         }),
       });

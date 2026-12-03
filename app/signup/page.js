@@ -4,12 +4,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { API_URL } from "../lib/api";
 import { readError, setSession } from "../lib/session";
-import { COUNTRY_CODE, MOBILE_HINT, isMobile, localNumber } from "../lib/phone";
+import PhoneField from "../components/PhoneField";
+import useCountries from "../hooks/useCountries";
+import usePhoneInput from "../hooks/usePhoneInput";
 import Message from "../components/Message";
 
 export default function Signup() {
   const router = useRouter();
-  const [form, setForm] = useState({ organisation: "", firstName: "", lastName: "", email: "", phone: "", password: "" });
+  const [form, setForm] = useState({ organisation: "", firstName: "", lastName: "", email: "", password: "" });
+  const phone = usePhoneInput(useCountries());
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [waiting, setWaiting] = useState(null); // what the server says about the new account
@@ -28,11 +31,12 @@ export default function Signup() {
       setError("Use a password of at least 6 characters.");
       return;
     }
-    const phone = localNumber(form.phone);
-    if (form.phone.trim() && !isMobile(phone)) {
-      setError(MOBILE_HINT);
+    const wrong = phone.problem();
+    if (wrong) {
+      setError(wrong);
       return;
     }
+    const number = phone.value.trim() ? phone.read() : null;
     setSubmitting(true);
     fetch(`${API_URL}/users/register`, {
       method: "POST",
@@ -43,7 +47,7 @@ export default function Signup() {
         lastName: form.lastName,
         email: form.email,
         password: form.password,
-        phoneNumber: phone ? { countryCode: COUNTRY_CODE, phone } : undefined,
+        phoneNumber: number ? { countryCode: number.code, phone: number.local } : undefined,
       }),
     })
       .then(async (res) => {
@@ -102,10 +106,7 @@ export default function Signup() {
         </div>
         <div>
           <label htmlFor="phone" className="label">Phone (optional)</label>
-          <div className="relative">
-            <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+{COUNTRY_CODE}</span>
-            <input id="phone" type="tel" inputMode="numeric" className="input pl-14" value={form.phone} onChange={set("phone")} placeholder="79xxxxxx" />
-          </div>
+          <PhoneField id="phone" phone={phone} />
         </div>
         <div>
           <label htmlFor="password" className="label">Password</label>

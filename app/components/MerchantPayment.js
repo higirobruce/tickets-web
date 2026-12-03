@@ -67,13 +67,14 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
           quantity,
           phone: digits,
           ticketPhone: ticketPhone.digits || undefined,
+          ticketCountry: ticketPhone.ticketCountry,
           transactionId,
           buyer: { name: name.trim() || undefined, email: validEmail(email) || undefined },
         }),
       });
       if (res.status !== 202) return fail(await readError(res, "Could not send your payment details"));
       const body = await res.json();
-      const submission = { refId: body.refId, transactionId: transactionId.replace(/\s/g, "").toUpperCase(), phone: `+${rule.countryCode} ${ticketPhone.digits || digits}`, summary: `${quantity} × ${pkg.title} · ${amount}` };
+      const submission = { refId: body.refId, transactionId: transactionId.replace(/\s/g, "").toUpperCase(), phone: ticketPhone.digits ? `+${ticketPhone.code} ${ticketPhone.digits}` : `+${rule.countryCode} ${digits}`, summary: `${quantity} × ${pkg.title} · ${amount}` };
       keepSubmission(event._id, submission);
       onSubmitted(submission);
     } catch {

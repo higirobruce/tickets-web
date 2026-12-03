@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { api } from "../lib/api";
 import { validEmail } from "../lib/email";
-import { countryExample, countryHint, countryIso, countryName, countryOf, isMobileIn, readNumber } from "../lib/phone";
+import PhoneField from "./PhoneField";
+import { countryHint, countryName, countryOf, isMobileIn, readNumber } from "../lib/phone";
 
 const STATUS = {
   sent: "Sent to the buyer when the ticket was issued.",
@@ -180,16 +181,12 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
 
             <form onSubmit={resend} aria-label="Send the SMS again" className="space-y-2 rounded-[var(--radius-control)] ring-1 ring-mist p-3">
               <label htmlFor="resend-tel" className="label !mb-0">Send it again</label>
-              <div className="relative">
-                {countries.length > 1 ? (
-                  <select aria-label="Country" className="absolute inset-y-0 left-0 w-[5.75rem] rounded-l-[var(--radius-control)] border-0 bg-transparent pl-3 pr-1 text-sm text-ink-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" value={code} onChange={(e) => setPicked(e.target.value)} disabled={sending || data.resends >= 5}>
-                    {countries.map((c) => <option key={c} value={c} title={countryName(c)}>{`+${c} ${countryIso(c)}`.trim()}</option>)}
-                  </select>
-                ) : (
-                  <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+{code}</span>
-                )}
-                <input id="resend-tel" type="tel" inputMode="numeric" className={countries.length > 1 ? "input pl-[6.25rem]" : "input pl-14"} placeholder={data.to ? "Same number, or type another" : countryExample(code)} value={other} onChange={(e) => typed(e.target.value)} autoComplete="off" disabled={sending || data.resends >= 5} />
-              </div>
+              <PhoneField
+                id="resend-tel"
+                phone={{ countries, code, value: other, setCode: setPicked, type: typed }}
+                placeholder={data.to ? "Same number, or type another" : undefined}
+                disabled={sending || data.resends >= 5}
+              />
               <p className="text-xs text-ink-soft">
                 {data.to ? `Leave it empty to send to ${data.to}. A number typed here replaces it for this ticket.` : "Type the number to send it to."}
                 {countries.length > 1 && " Another country: pick it, or type the number with + and its code."}

@@ -162,7 +162,7 @@ export default function PurchasePanel({ event }) {
       setFormError(elsewhere);
       return;
     }
-    payment.pay(digits, quantity, { name: name.trim() || undefined, email: email.trim() || undefined }, ticketPhone.digits);
+    payment.pay(digits, quantity, { name: name.trim() || undefined, email: validEmail(email) || undefined }, ticketPhone.digits, ticketPhone.ticketCountry);
   }
 
   const total = selected ? selected.price * quantity : 0;
