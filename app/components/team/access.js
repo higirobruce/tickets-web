@@ -1,0 +1,133 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
+import { isOver } from "@/app/lib/events";
+import { eventTime } from "@/app/lib/format";
+
+/** What each kind of team account is for. */
+export const ROLES = {
+  staff: { name: "Gate staff", one: "gate staff", does: "Admits tickets at the door", cannot: "cannot admit tickets" },
+  agent: { name: "Agent", one: "agent", does: "Confirms merchant code payments", cannot: "cannot confirm payments" },
+};
+
+export const merchantLabel = (m) => `${m.code} · ${m.name}`;
+
+/** The events a person can be given: the ones still to come, plus any they already have. */
+const choices = (events, had) => events.filter((e) => !isOver(e) || had.includes(e._id));
+
+/** What "all events" means for this person: the organiser's own, or every event on the platform. */
+export const allLabel = (scope) => (scope === "own" ? "All my events, including new ones" : scope ? `All of ${scope}'s events, including new ones` : "All events, including new ones");
+
+const SEARCH_FROM = 8; // a shorter list is read at a glance
+
+/** Any number of things from a list: one per row, with a search once it is long and a count of the chosen. */
+export function Picker({ legend, options, chosen, onChange, search, empty }) {
+  const [text, setText] = useState("");
+  // What was chosen when the list opened comes first; rows then stay where they are while being ticked.
+  const [first] = useState(() => new Set(chosen));
+  const needle = text.trim().toLowerCase();
+  const rows = [...options]
+    .sort((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)))
+    .filter((o) => !needle || `${o.title} ${o.note || ""}`.toLowerCase().includes(needle));
+  const toggle = (id) => onChange(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+
+  return (
+    <fieldset className="min-w-0 space-y-2">
+      <legend className="sr-only">{legend}</legend>
+      <div className="flex items-baseline justify-between gap-3">
+        <span aria-hidden="true" className="label !mb-0">{legend}</span>
+        <span className="text-xs text-muted">
+          <span aria-live="polite">{chosen.length} selected</span>
+          {chosen.length > 0 && <button type="button" className="link ml-3 cursor-pointer" onClick={() => onChange([])}>Clear</button>}
+        </span>
+      </div>
+      {options.length >= SEARCH_FROM && (
+        <div className="relative">
+          <MagnifyingGlassIcon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+          <input type="search" className="input !pl-9" aria-label={search} placeholder={search} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
+        </div>
+      )}
+      {options.length === 0 ? (
+        <p className="text-sm text-ink-soft">{empty}</p>
+      ) : rows.length === 0 ? (
+        <p className="py-2 text-sm text-ink-soft">Nothing matches “{text.trim()}”.</p>
+      ) : (
+        <div className="divide-y divide-hair overflow-hidden rounded-[var(--radius-control)] ring-1 ring-line">
+          {rows.map((o) => (
+            <label key={o.id} className="flex cursor-pointer items-start gap-3 px-3.5 py-3 text-sm hover:bg-head has-[:checked]:bg-brand-soft">
+              <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand" checked={chosen.includes(o.id)} onChange={() => toggle(o.id)} />
+              <span className="min-w-0">
+                <span className="block font-medium break-words">{o.title}</span>
+                {o.note && <span className="block text-xs text-muted break-words">{o.note}</span>}
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+/** One choice of a few, each explained: a card with its radio button. */
+export function Choice({ name, checked, onChange, title, text }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3 rounded-[var(--radius-control)] p-3.5 text-sm ring-1 ring-line hover:bg-head has-[:checked]:bg-brand-soft has-[:checked]:ring-2 has-[:checked]:ring-brand">
+      <input type="radio" name={name} className="mt-0.5 size-4 shrink-0 accent-brand" checked={checked} onChange={onChange} />
+      <span className="min-w-0">
+        <span className="block font-medium break-words">{title}</span>
+        {text && <span className="block text-xs text-muted">{text}</span>}
+      </span>
+    </label>
+  );
+}
+
+/** Which events a person works on: all of them, or the ones ticked. `had` keeps their ended events listed. */
+export function EventAccess({ events, had = [], value, onChange, scope }) {
+  const options = choices(events, had).map((e) => ({ id: e._id, title: e.title, note: `${eventTime(e.date).format("ddd D MMM YYYY")}${isOver(e) ? " · ended" : ""}` }));
+  const set = (change) => onChange({ ...value, ...change });
+  return (
+    <div className="space-y-3">
+      <div role="radiogroup" aria-label="Events they work on" className="grid gap-2">
+        <Choice name="event-access" checked={value.allEvents} onChange={() => set({ allEvents: true })} title={allLabel(scope)} />
+        <Choice name="event-access" checked={!value.allEvents} onChange={() => set({ allEvents: false })} title="Only the events chosen here" />
+      </div>
+      {!value.allEvents && (
+        <Picker legend="Events" options={options} chosen={value.events} onChange={(chosen) => set({ events: chosen })} search="Search events" empty="There are no upcoming events to assign." />
+      )}
+    </div>
+  );
+}
+
+/** Where an agent works, and which merchant codes they confirm. One point of sale; any number of codes. */
+export function DeskAccess({ desk, value, onChange }) {
+  const { merchants, places } = desk;
+  const set = (change) => onChange({ ...value, ...change });
+  if (!merchants.length || !places.length) {
+    return (
+      <p className="notice-warn">
+        An agent needs a point of sale and a merchant code. Add {!merchants.length && !places.length ? "them" : !places.length ? "a point of sale" : "a merchant"} on the <Link href="/admin/merchants" className="link">Merchants</Link> page first.
+      </p>
+    );
+  }
+  const place = places.find((p) => p._id === value.pointOfSale);
+  return (
+    <div className="space-y-4">
+      <div>
+        <label htmlFor="desk-place" className="label">Point of sale</label>
+        <select id="desk-place" className="input" value={value.pointOfSale} onChange={(e) => set({ pointOfSale: e.target.value })}>
+          <option value="">Choose a point of sale</option>
+          {places.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
+        </select>
+        {place && <p className="mt-1.5 text-xs text-muted break-words">{place.address}</p>}
+      </div>
+      <Picker
+        legend="Merchant codes they handle"
+        options={merchants.map((m) => ({ id: m._id, title: m.code, note: m.name }))}
+        chosen={value.merchants}
+        onChange={(chosen) => set({ merchants: chosen })}
+        search="Search codes or names"
+      />
+    </div>
+  );
+}

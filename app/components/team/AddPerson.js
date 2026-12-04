@@ -1,0 +1,175 @@
+"use client";
+import { useState } from "react";
+import { CheckCircleIcon, CheckIcon } from "@heroicons/react/24/outline";
+import { api } from "@/app/lib/api";
+import Modal from "@/app/components/Modal";
+import Confirm from "@/app/components/Confirm";
+import { Choice, DeskAccess, EventAccess, ROLES } from "./access";
+
+const EMPTY = { firstName: "", lastName: "", email: "", password: "", events: [], allEvents: false, pointOfSale: "", merchants: [] };
+
+/** Ten characters without the ones easily mistaken for each other, to be read out or typed on a phone. */
+function suggestPassword() {
+  const letters = "abcdefghjkmnpqrstuvwxyz23456789";
+  return Array.from(crypto.getRandomValues(new Uint32Array(10)), (n) => letters[n % letters.length]).join("");
+}
+
+function Steps({ steps, current }) {
+  return (
+    <ol className="flex items-center gap-2" aria-label="Steps">
+      {steps.map((label, i) => (
+        <li key={label} aria-current={i === current ? "step" : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span aria-hidden="true" className={`h-1 rounded-full ${i <= current ? "bg-brand" : "bg-mist"}`} />
+          <span className={`flex items-center gap-1 text-xs ${i === current ? "font-semibold text-brand" : "text-muted"}`}>
+            {i < current && <CheckIcon aria-hidden="true" className="size-3.5 shrink-0" />}
+            <span className="truncate">{label}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The account just made, with what to pass on. The password cannot be seen again once this is closed. */
+function Added({ person, onAnother, onClose }) {
+  const [copied, setCopied] = useState(false);
+  const rows = [["Sign in at", `${window.location.origin}/admin`], ["Username", person.email], ["Password", person.password]];
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(rows.map(([k, v]) => `${k}: ${v}`).join("\n"));
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <Modal
+      title={`${person.firstName} has been added`}
+      onClose={onClose}
+      media={<CheckCircleIcon aria-hidden="true" className="size-9 shrink-0 text-ok" />}
+      footer={
+        <>
+          <button type="button" className="btn-ghost mr-auto" onClick={onAnother}>Add another</button>
+          <button type="button" className="btn-primary" onClick={onClose}>Done</button>
+        </>
+      }
+    >
+      <p className="text-sm text-ink-soft">Send them these sign-in details now. The password is not shown again.</p>
+      <dl className="space-y-2.5 rounded-[var(--radius-control)] bg-head p-4 text-sm ring-1 ring-hair">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className="font-medium break-all select-all">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <button type="button" className="btn-ghost w-full" onClick={copy}>{copied ? "Copied" : "Copy sign-in details"}</button>
+    </Modal>
+  );
+}
+
+/** Adds a gate account or an agent a step at a time: who they are, where an agent sits, then their events. */
+export default function AddPerson({ role: startRole, isAdmin, events, desk, onAdded, onClose }) {
+  const [role, setRole] = useState(startRole);
+  const [form, setForm] = useState(EMPTY);
+  const [step, setStep] = useState(0);
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [added, setAdded] = useState(null);
+  const [leaving, setLeaving] = useState(false);
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+
+  const steps = ["account", ...(role === "agent" ? ["desk"] : []), "events"];
+  const titles = { account: "Account", desk: "Point of sale", events: "Events" };
+  const at = steps[step];
+  const last = step === steps.length - 1;
+  const typed = Boolean(form.firstName || form.lastName || form.email || form.password);
+
+  function problem() {
+    if (at === "account") {
+      if (!form.firstName.trim() || !form.email.trim() || form.password.length < 6) return "First name, email and a password of at least 6 characters are required.";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return "That email address does not look right.";
+    }
+    if (at === "desk" && (!form.pointOfSale || !form.merchants.length)) return "Choose the agent's point of sale and at least one merchant code.";
+    return null;
+  }
+
+  async function next(e) {
+    e.preventDefault();
+    const wrong = problem();
+    setError(wrong);
+    if (wrong) return;
+    if (!last) return setStep(step + 1);
+    setSaving(true);
+    try {
+      await api.post("/users/staff", { ...form, role });
+      setAdded({ ...form, email: form.email.trim().toLowerCase() });
+      await onAdded(role);
+    } catch (err) {
+      setError(`${err.message || err}`);
+      // A refused email or password is put right on the first step.
+      if (err.status === 409 || /email|password/i.test(err.message)) setStep(0);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (added) {
+    return <Added person={added} onClose={onClose} onAnother={() => { setAdded(null); setForm(EMPTY); setStep(0); }} />;
+  }
+
+  const leave = () => (typed ? setLeaving(true) : onClose());
+
+  return (
+    <>
+      <Modal
+        title="Add a person"
+        onClose={leave}
+        wide
+        footer={
+          <>
+            <button type="button" className="btn-ghost mr-auto" onClick={step ? () => { setError(null); setStep(step - 1); } : leave}>{step ? "Back" : "Cancel"}</button>
+            <button type="submit" form="add-person" className="btn-primary" disabled={saving}>{!last ? "Continue" : saving ? "Adding..." : `Add ${ROLES[role].one}`}</button>
+          </>
+        }
+      >
+        <Steps steps={steps.map((s) => titles[s])} current={step} />
+        <form id="add-person" aria-label="Add a person" noValidate onSubmit={next} className="space-y-4">
+          {at === "account" && (
+            <>
+              {isAdmin && (
+                <div role="radiogroup" aria-label="Account type" className="grid gap-2 sm:grid-cols-2">
+                  {Object.entries(ROLES).map(([id, r]) => (
+                    <Choice key={id} name="account-type" checked={role === id} onChange={() => setRole(id)} title={r.name} text={r.does} />
+                  ))}
+                </div>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div><label htmlFor="firstName" className="label">First name</label><input id="firstName" className="input" autoFocus autoComplete="off" value={form.firstName} onChange={set("firstName")} /></div>
+                <div><label htmlFor="lastName" className="label">Last name</label><input id="lastName" className="input" autoComplete="off" value={form.lastName} onChange={set("lastName")} /></div>
+              </div>
+              <div><label htmlFor="email" className="label">Email (their username)</label><input id="email" type="email" className="input" autoComplete="off" value={form.email} onChange={set("email")} /></div>
+              <div>
+                <label htmlFor="password" className="label">Password</label>
+                <div className="flex gap-2">
+                  <input id="password" type="text" className="input" autoComplete="off" spellCheck={false} value={form.password} onChange={set("password")} />
+                  <button type="button" className="btn-ghost" onClick={() => setForm({ ...form, password: suggestPassword() })}>Suggest</button>
+                </div>
+                <p className="mt-1.5 text-xs text-muted">At least 6 characters.</p>
+              </div>
+            </>
+          )}
+          {at === "desk" && <DeskAccess desk={desk} value={form} onChange={setForm} />}
+          {at === "events" && (
+            <>
+              <EventAccess events={events} value={form} onChange={setForm} scope={isAdmin ? undefined : "own"} />
+              {!form.allEvents && !form.events.length && <p className="text-xs text-muted">You can add them now and choose events later; until then they {ROLES[role].cannot}.</p>}
+            </>
+          )}
+          {error && <div role="alert" className="notice-bad">{error}</div>}
+        </form>
+      </Modal>
+      {leaving && <Confirm title="Discard this person?" text="What you have typed will be lost." action="Discard" danger onConfirm={onClose} onClose={() => setLeaving(false)} />}
+    </>
+  );
+}

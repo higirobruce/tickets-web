@@ -485,22 +485,29 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(boss.getByRole("row", { name: new RegExp(place.name) })).toBeVisible();
 
-  // An agent is given a point of sale, one code and one event
+  // An agent is added a step at a time: account, point of sale and codes, then events
   await boss.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Team" }).click();
-  const form = boss.getByRole("form", { name: "Add a person" });
-  await form.getByLabel("Account type").selectOption("agent");
-  await form.getByLabel("First name").fill("Aline");
-  await form.getByLabel("Email (their username)").fill(agent.email);
-  await form.getByLabel("Password").fill(agent.password);
-  await form.getByRole("checkbox", { name: new RegExp(event.title) }).first().check();
-  await form.getByRole("button", { name: "Add agent" }).click();
-  await expect(form.getByRole("alert")).toContainText("point of sale");
-  await form.getByLabel("Point of sale").selectOption({ label: `${place.name} · ${place.address}` });
-  await form.getByRole("checkbox", { name: new RegExp(one.code) }).check();
-  await form.getByRole("button", { name: "Add agent" }).click();
+  await boss.getByRole("tab", { name: /^Agents/ }).click();
+  await boss.getByRole("button", { name: "Add agent" }).first().click();
+  const add = boss.getByRole("dialog", { name: "Add a person" });
+  await add.getByLabel("First name").fill("Aline");
+  await add.getByLabel("Email (their username)").fill(agent.email);
+  await add.getByLabel("Password").fill(agent.password);
+  await add.getByRole("button", { name: "Continue" }).click();
+  await add.getByRole("button", { name: "Continue" }).click();
+  await expect(add.getByRole("alert")).toContainText("point of sale");
+  await add.getByLabel("Point of sale").selectOption({ label: place.name });
+  await add.getByRole("checkbox", { name: new RegExp(one.code) }).check();
+  await add.getByRole("button", { name: "Continue" }).click();
+  await add.getByRole("radio", { name: "Only the events chosen here" }).check();
+  await add.getByRole("checkbox", { name: new RegExp(event.title) }).first().check();
+  await add.getByRole("button", { name: "Add agent" }).click();
+  const added = boss.getByRole("dialog", { name: "Aline has been added" });
+  await expect(added).toContainText(agent.password);
+  await added.getByRole("button", { name: "Done" }).click();
   const member = boss.getByRole("article", { name: agent.email });
   await expect(member).toContainText(place.name);
-  await expect(member).toContainText(`${one.code} · ${one.name}`);
+  await expect(member).toContainText(one.code);
 
   // Two buyers, each paying a different code
   const buy = async (merchant, transactionId) => {
@@ -550,10 +557,19 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
   await expect(page.getByRole("row", { name: new RegExp(`DESK-${suffix}`) })).toContainText(one.code);
 
   // Given the second code too, the agent now sees its payment and chooses between the two
-  await member.getByRole("button", { name: "Point of sale and codes" }).click();
-  await member.getByRole("checkbox", { name: new RegExp(two.code) }).check();
-  await member.getByRole("button", { name: "Save point of sale and codes" }).click();
-  await expect(member).toContainText(`${two.code} · ${two.name}`);
+  await member.getByRole("button", { name: "Manage Aline" }).click();
+  const person = boss.getByRole("dialog", { name: "Aline" });
+  await expect(person.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await person.getByRole("checkbox", { name: new RegExp(two.code) }).check();
+  // Leaving with unsaved changes asks first
+  await boss.keyboard.press("Escape");
+  const ask = boss.getByRole("dialog", { name: "Discard your changes?" });
+  await boss.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(person).toBeVisible();
+  await person.getByRole("button", { name: "Save changes" }).click();
+  await expect(person).toHaveCount(0);
+  await expect(member).toContainText(two.code);
   await page.reload();
   await expect(waiting).toContainText(`TWO-${suffix}`);
   await page.getByRole("tab", { name: "Register a payment" }).click();
@@ -568,4 +584,46 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
   boss.once("dialog", (d) => d.accept());
   await boss.getByRole("button", { name: `Delete ${two.code}` }).click();
   await expect(boss.getByRole("alert").filter({ hasText: "waiting" })).toBeVisible();
+});
+
+test("a team member is deactivated and removed from their panel", async ({ page, request }) => {
+  const { token, event, organiser } = await seed(request);
+  const email = `panel-${suffix}@example.com`;
+  expect((await request.post(`${API}/users/staff`, { headers: { Authorization: `Bearer ${token}` }, data: { firstName: "Pia", email, password: "gate-pass-1", events: [] } })).ok()).toBeTruthy();
+
+  const signIn = async (who) => {
+    await page.goto("/organiser/staff");
+    await page.getByLabel("Your username").fill(who.email);
+    await page.getByLabel("Password").fill(who.password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("heading", { name: "Team", level: 1 })).toBeVisible();
+  };
+
+  // The organiser gives them an event; only an admin may deactivate
+  await signIn(organiser);
+  const row = page.getByRole("article", { name: email });
+  await expect(row).toContainText("No events yet");
+  await row.getByRole("button", { name: "Manage Pia" }).click();
+  const panel = page.getByRole("dialog", { name: "Pia" });
+  await expect(panel.getByRole("button", { name: "Deactivate" })).toHaveCount(0);
+  await panel.getByRole("checkbox", { name: new RegExp(event.title) }).check();
+  await panel.getByRole("button", { name: "Save changes" }).click();
+  await expect(row).toContainText(event.title);
+
+  await page.evaluate(() => localStorage.clear());
+  await signIn(admin);
+  // The list is ten to a page and keeps what earlier tests added, so find them by search if it is long
+  const search = page.getByRole("searchbox", { name: "Search" });
+  await expect(page.getByRole("article").first()).toBeVisible();
+  if (await search.count()) await search.fill(email);
+  await row.getByRole("button", { name: "Manage Pia" }).click();
+  await panel.getByRole("button", { name: "Deactivate" }).click();
+  await page.getByRole("button", { name: "Deactivate account" }).click();
+  await expect(panel.getByText("Deactivated", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Remove account" }).click();
+  await expect(page.getByRole("status")).toContainText("Removed Pia.");
+  await expect(row).toHaveCount(0);
+  // Both dialogs closed at once: the page scrolls again
+  await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe("");
 });

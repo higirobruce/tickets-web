@@ -1,0 +1,143 @@
+"use client";
+import { useState } from "react";
+import { api } from "@/app/lib/api";
+import Modal from "@/app/components/Modal";
+import Confirm from "@/app/components/Confirm";
+import { DeskAccess, EventAccess, ROLES } from "./access";
+import Avatar from "./Avatar";
+
+const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+
+function Section({ title, hint, children }) {
+  return (
+    <section aria-label={title} className="space-y-3 border-b border-hair pb-6 last:border-b-0 last:pb-0">
+      <div>
+        <h3 className="font-semibold text-[15px]">{title}</h3>
+        {hint && <p className="text-xs text-muted">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function AccountAction({ title, text, children }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 flex-1 basis-52">
+        <div className="text-sm font-medium">{title}</div>
+        <div className="text-xs text-muted">{text}</div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** One person: their events, an agent's point of sale and codes, and what can be done with the account. */
+export default function PersonPanel({ member, events, desk, isAdmin, onSaved, onRemoved, onClose }) {
+  const agent = member.role === "agent" && isAdmin;
+  const active = member.status !== "deactivated";
+  // An organiser's own staff can only work that organiser's events.
+  const open = member.organiser && isAdmin ? events.filter((e) => e.owner === member.organiser) : events;
+  const scope = !member.organiser ? undefined : isAdmin ? member.organiserName : "own";
+  const had = (member.events || []).filter((id) => open.some((e) => e._id === id));
+  const startDesk = {
+    pointOfSale: desk.places.some((p) => p._id === member.pointOfSale) ? member.pointOfSale : "",
+    merchants: (member.merchants || []).filter((id) => desk.merchants.some((m) => m._id === id)),
+  };
+  const [access, setAccess] = useState({ events: had, allEvents: Boolean(member.allEvents) });
+  const [post, setPost] = useState(startDesk);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(null); // "remove", "status" or "discard"
+
+  const eventsChanged = access.allEvents !== Boolean(member.allEvents) || !same(access.events, had);
+  const deskChanged = agent && (post.pointOfSale !== startDesk.pointOfSale || !same(post.merchants, startDesk.merchants));
+  const changed = eventsChanged || deskChanged;
+  const name = [member.firstName, member.lastName].filter(Boolean).join(" ") || member.email;
+
+  async function run(request, done) {
+    setBusy(true);
+    setError(null);
+    try {
+      await request();
+      await done();
+    } catch (err) {
+      setAsking(null);
+      setError(`${err.message || err}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function save() {
+    if (deskChanged && (!post.pointOfSale || !post.merchants.length)) return setError("Choose the agent's point of sale and at least one merchant code.");
+    run(async () => {
+      if (deskChanged) await api.put(`/users/staff/${member._id}/desk`, post);
+      if (eventsChanged) await api.put(`/users/staff/${member._id}/events`, access);
+    }, () => onSaved(`Saved changes for ${name}.`, true));
+  }
+
+  const setStatus = () => {
+    const status = active ? "deactivated" : "active";
+    run(() => api.put(`/admin/users/${member._id}/status`, { status }), async () => {
+      setAsking(null);
+      await onSaved(`${name} is ${active ? "deactivated" : "active again"}.`, false);
+    });
+  };
+  const remove = () => run(() => api.delete(`/users/staff/${member._id}`), () => onRemoved(`Removed ${name}.`));
+  const leave = () => (changed ? setAsking("discard") : onClose());
+
+  return (
+    <>
+      <Modal
+        side
+        title={name}
+        subtitle={member.email}
+        media={<Avatar member={member} />}
+        onClose={leave}
+        footer={
+          <>
+            {error && <div role="alert" className="notice-bad w-full">{error}</div>}
+            <button type="button" className="btn-ghost" onClick={leave}>Cancel</button>
+            <button type="button" className="btn-primary" disabled={busy || !changed} onClick={save}>{busy && !asking ? "Saving..." : "Save changes"}</button>
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="chip-muted">{ROLES[member.role].name}</span>
+          <span className={active ? "chip-ok" : "chip-bad"}>{active ? "Active" : "Deactivated"}</span>
+          {member.organiserName && <span className="text-xs text-muted">Works for {member.organiserName}</span>}
+        </div>
+        <div className="space-y-6 pt-1">
+          {agent && (
+            <Section title="Point of sale and codes" hint="They see payments to these codes only.">
+              <DeskAccess desk={desk} value={post} onChange={setPost} />
+            </Section>
+          )}
+          <Section title="Events they work on" hint={`Without an event they ${ROLES[member.role].cannot}.`}>
+            <EventAccess events={open} had={had} value={access} onChange={setAccess} scope={scope} />
+          </Section>
+          <Section title="Account">
+            {isAdmin && (
+              <AccountAction title={active ? "Deactivate" : "Activate"} text={active ? "Signs them out and stops them logging in." : "Lets them log in again."}>
+                <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => setAsking("status")}>{active ? "Deactivate" : "Activate"}</button>
+              </AccountAction>
+            )}
+            <AccountAction title="Remove" text="Deletes the account for good.">
+              <button type="button" className="btn-ghost btn-sm !text-bad !ring-bad/40 hover:!bg-bad-soft" disabled={busy} onClick={() => setAsking("remove")}>Remove</button>
+            </AccountAction>
+          </Section>
+        </div>
+      </Modal>
+      {asking === "remove" && (
+        <Confirm title={`Remove ${name}?`} text={`${member.email} will no longer be able to log in. This cannot be undone.`} action="Remove account" danger busy={busy} onConfirm={remove} onClose={() => setAsking(null)} />
+      )}
+      {asking === "status" && (
+        <Confirm title={`${active ? "Deactivate" : "Activate"} ${name}?`} text={active ? "They are signed out and cannot log in until activated again." : "They will be able to log in."} action={active ? "Deactivate account" : "Activate account"} danger={active} busy={busy} onConfirm={setStatus} onClose={() => setAsking(null)} />
+      )}
+      {asking === "discard" && (
+        <Confirm title="Discard your changes?" text={`The changes to ${name} have not been saved.`} action="Discard" danger onConfirm={onClose} onClose={() => setAsking(null)} />
+      )}
+    </>
+  );
+}
