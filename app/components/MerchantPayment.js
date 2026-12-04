@@ -186,7 +186,7 @@ export function MerchantStatus({ event, submission, onClose }) {
             ? `Your ${answer.tickets.length} tickets are on their way by SMS, one message for each, so each can be forwarded.`
             : "Your ticket is on its way by SMS."}
           {answer.sentTo ? ` Sent to ${answer.sentTo}.` : ""}
-          {answer.emailedTo ? ` A copy is also on its way to ${answer.emailedTo}. Check your spam folder if you do not see it.` : ""} You can also open {(answer.tickets || []).length > 1 ? "them" : "it"} here and save the QR code to your phone.
+          {answer.emailedTo ? ` ${(answer.tickets || []).length > 1 ? "Each is also on its way" : "A copy is also on its way"} to ${answer.emailedTo}. Check your spam folder if you do not see it.` : ""} You can also open {(answer.tickets || []).length > 1 ? "them" : "it"} here and save the QR code to your phone.
         </p>
         <div className="flex flex-wrap gap-2">
           {(answer.tickets || []).map((t) => (

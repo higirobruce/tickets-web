@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { api } from "@/app/lib/api";
 import Modal from "@/app/components/Modal";
-import Confirm from "@/app/components/Confirm";
+import Confirm, { useConfirm } from "@/app/components/Confirm";
 import PhoneField from "@/app/components/PhoneField";
 import useCountries from "@/app/hooks/useCountries";
 import usePhoneInput from "@/app/hooks/usePhoneInput";
+import { validEmail } from "@/app/lib/email";
 import { DeskAccess, EventAccess, ROLES } from "./access";
 import Avatar from "./Avatar";
 
@@ -35,7 +36,7 @@ function AccountAction({ title, text, children }) {
   );
 }
 
-/** One person: their events, an agent's point of sale and codes, and what can be done with the account. */
+/** One person: their details, their events, an agent's point of sale and codes, and what can be done with the account. */
 export default function PersonPanel({ member, events, desk, isAdmin, onSaved, onRemoved, onClose }) {
   const agent = member.role === "agent" && isAdmin;
   const active = member.status !== "deactivated";
@@ -53,6 +54,12 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
   // The number on the account keeps its country, even one this server cannot text.
   const countries = hadPhone && hadCode && !known.includes(hadCode) ? [...known, hadCode] : known;
   const phone = usePhoneInput(countries, hadCode || undefined, hadPhone);
+  const start = { firstName: member.firstName || "", lastName: member.lastName || "", email: member.email || "" };
+  const [details, setDetails] = useState(start);
+  const set = (key) => (e) => setDetails({ ...details, [key]: e.target.value });
+  const newEmail = details.email.trim().toLowerCase();
+  const emailChanged = newEmail !== start.email.toLowerCase();
+  const [confirm, confirming] = useConfirm();
   const [access, setAccess] = useState({ events: had, allEvents: Boolean(member.allEvents) });
   const [post, setPost] = useState(startDesk);
   const [error, setError] = useState(null);
@@ -62,7 +69,8 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
   const eventsChanged = access.allEvents !== Boolean(member.allEvents) || !same(access.events, had);
   const phoneChanged = agent && (phone.value !== hadPhone || (Boolean(hadPhone) && phone.code !== hadCode));
   const deskChanged = agent && (phoneChanged || post.pointOfSale !== startDesk.pointOfSale || !same(post.merchants, startDesk.merchants));
-  const changed = eventsChanged || deskChanged;
+  const detailsChanged = Object.keys(start).some((key) => details[key] !== start[key]);
+  const changed = detailsChanged || eventsChanged || deskChanged;
   const name = [member.firstName, member.lastName].filter(Boolean).join(" ") || member.email;
 
   async function run(request, done) {
@@ -79,7 +87,12 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
     }
   }
 
-  function save() {
+  async function save(e) {
+    e.preventDefault();
+    setError(null);
+    if (detailsChanged && !details.firstName.trim()) return setError("Enter the first name.");
+    // The email is checked only when it was changed, so an old one never blocks other corrections.
+    if (emailChanged && !validEmail(newEmail)) return setError("Enter a valid email address.");
     if (deskChanged && (!post.pointOfSale || !post.merchants.length)) return setError("Choose the agent's point of sale and at least one merchant code.");
     // The number is checked and sent only when it was changed, so an old one never blocks other corrections.
     let number;
@@ -89,10 +102,14 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
       const typed = phone.read();
       number = { countryCode: typed.code, phone: typed.local };
     }
+    if (emailChanged && (await confirm({ title: `Change their login to ${newEmail}?`, text: "They log in with the new email from now on. Their password stays the same.", action: "Change email", back: "Keep editing" })) === null) return;
+    const saved = [details.firstName.trim(), details.lastName.trim()].filter(Boolean).join(" ") || name;
     run(async () => {
+      // Details first: an email that is already taken stops everything else too.
+      if (detailsChanged) await api.put(`/users/staff/${member._id}/profile`, { firstName: details.firstName, lastName: details.lastName, ...(emailChanged && { email: newEmail }) });
       if (deskChanged) await api.put(`/users/staff/${member._id}/desk`, { ...post, ...(number && { phoneNumber: number }) });
       if (eventsChanged) await api.put(`/users/staff/${member._id}/events`, access);
-    }, () => onSaved(`Saved changes for ${name}.`, true));
+    }, () => onSaved(`Saved changes for ${saved}.`, true));
   }
 
   const setStatus = () => {
@@ -117,7 +134,7 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
           <>
             {error && <div role="alert" className="notice-bad w-full">{error}</div>}
             <button type="button" className="btn-ghost" onClick={leave}>Cancel</button>
-            <button type="button" className="btn-primary" disabled={busy || !changed} onClick={save}>{busy && !asking ? "Saving..." : "Save changes"}</button>
+            <button type="submit" form="person-details" className="btn-primary" disabled={busy || !changed}>{busy && !asking ? "Saving..." : "Save changes"}</button>
           </>
         }
       >
@@ -127,12 +144,33 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
           {member.organiserName && <span className="text-xs text-muted">Works for {member.organiserName}</span>}
         </div>
         <div className="space-y-6 pt-1">
-          {agent && (
-            <Section title="Phone number" hint="Buyers see it and call it, so use their work number.">
-              <PhoneField id="agent-phone" ariaLabel="Phone number" phone={phone} />
-              {!hadPhone && <p className="notice-warn">Without a number, buyers only see this agent's point of sale.</p>}
-            </Section>
-          )}
+          <Section title="Details">
+            <form id="person-details" onSubmit={save} noValidate className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="person-first" className="label">First name</label>
+                  <input id="person-first" className="input" value={details.firstName} onChange={set("firstName")} maxLength={100} autoComplete="off" />
+                </div>
+                <div>
+                  <label htmlFor="person-last" className="label">Last name</label>
+                  <input id="person-last" className="input" value={details.lastName} onChange={set("lastName")} maxLength={100} autoComplete="off" />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="person-email" className="label">Email (their username)</label>
+                <input id="person-email" type="email" className="input" value={details.email} onChange={set("email")} autoComplete="off" />
+                {emailChanged && <p role="status" className="notice-warn mt-2">They will log in with the new email from now on. Their password stays the same.</p>}
+              </div>
+              {agent && (
+                <div>
+                  <label htmlFor="agent-phone" className="label">Phone number</label>
+                  <PhoneField id="agent-phone" phone={phone} />
+                  <p className="mt-1 text-xs text-muted">Buyers see it and call it, so use their work number.</p>
+                  {!hadPhone && <p className="notice-warn mt-2">Without a number, buyers only see this agent's point of sale.</p>}
+                </div>
+              )}
+            </form>
+          </Section>
           {agent && (
             <Section title="Point of sale and codes" hint="They see payments to these codes only.">
               <DeskAccess desk={desk} value={post} onChange={setPost} />
@@ -153,6 +191,7 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
           </Section>
         </div>
       </Modal>
+      {confirming}
       {asking === "remove" && (
         <Confirm title={`Remove ${name}?`} text={`${member.email} will no longer be able to log in. This cannot be undone.`} action="Remove account" danger busy={busy} onConfirm={remove} onClose={() => setAsking(null)} />
       )}

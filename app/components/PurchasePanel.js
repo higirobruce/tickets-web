@@ -446,7 +446,7 @@ export default function PurchasePanel({ event, online = true }) {
               ? `Your ${payment.tickets.length} tickets are on their way by SMS, one message for each, so each can be forwarded.`
               : "Your ticket is on its way by SMS."}
             {payment.sentTo ? ` Sent to ${payment.sentTo}.` : ""}
-            {payment.emailedTo ? ` A copy is also on its way to ${payment.emailedTo}. Check your spam folder if you do not see it.` : ""} You can also open {payment.tickets.length > 1 ? "them" : "it"} here and save the QR code to your phone.
+            {payment.emailedTo ? ` ${payment.tickets.length > 1 ? "Each is also on its way" : "A copy is also on its way"} to ${payment.emailedTo}. Check your spam folder if you do not see it.` : ""} You can also open {payment.tickets.length > 1 ? "them" : "it"} here and save the QR code to your phone.
           </p>
           {payment.testMode && <div className="text-xs">Test mode: no money was taken for this ticket.</div>}
           {payment.tickets.length > 0 && (

@@ -96,11 +96,15 @@
   .slider-item { display: grid; flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
   @media (min-width: 40rem) { .slider-item { flex-basis: calc((100% - 1.5rem) / 2); } }
   @media (min-width: 64rem) { .slider-item { flex-basis: calc((100% - 3rem) / 3); } }
-  /* The arrows sit halfway down the posters, clear of the words: a poster is 10/16 as high as a card is wide. */
+  /*
+    Where the arrows overlap the cards they sit halfway down the posters, clear of the words (a poster is
+    10/16 as high as a card is wide). Where there is room beside the row, they sit halfway down the cards.
+  */
   .slider { container-type: inline-size; }
   .slider-arrow { top: 31.25cqw; }
   @media (min-width: 40rem) { .slider-arrow { top: calc((100cqw - 1.5rem) * 0.15625); } }
   @media (min-width: 64rem) { .slider-arrow { top: calc((100cqw - 3rem) * 0.1042); } }
+  @media (min-width: 80rem) { .slider-arrow { top: 50%; } }
   /* Underlined tabs, for the sections of one thing. */
   /* Scrolls sideways only: the tabs overlap the line by a pixel, which would otherwise bring up an up-and-down scrollbar. */
   .tabs { @apply flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line; }

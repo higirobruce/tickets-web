@@ -1,8 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { API_URL, api } from "@/app/lib/api";
 import { authHeaders, readError } from "@/app/lib/session";
 import PhoneField from "./PhoneField";
+import EmailField from "./EmailField";
+import { validEmail } from "@/app/lib/email";
 import { useConfirm } from "./Confirm";
 import useCountries from "@/app/hooks/useCountries";
 import usePhoneInput from "@/app/hooks/usePhoneInput";
@@ -15,12 +17,20 @@ export function ComplimentaryTickets({ event, onChanged }) {
   const packages = event.packages || [];
   const [comp, setComp] = useState({ packageId: packages[0]?._id || "", quantity: 1, note: "" });
   const phone = usePhoneInput(useCountries());
+  const [email, setEmail] = useState("");
+  const [mails, setMails] = useState(true); // false once the server says it cannot send email
   const [compState, setCompState] = useState({ busy: false, error: null, done: null });
   const [ask, asking] = useConfirm();
   const chosen = packages.find((p) => p._id === comp.packageId);
 
+  useEffect(() => {
+    api.get("/selling").then((res) => setMails(res?.email !== false)).catch(() => {});
+  }, []);
+
   async function issueComplimentary(e) {
     e.preventDefault();
+    const address = validEmail(email);
+    if (!address) return setCompState({ busy: false, error: "Enter an email address: the tickets are sent to it.", done: null });
     const wrong = phone.problem();
     if (wrong) return setCompState({ busy: false, error: wrong, done: null });
     const number = phone.value.trim() ? phone.read() : null;
@@ -32,6 +42,7 @@ export function ComplimentaryTickets({ event, onChanged }) {
       title: `Issue ${quantity} free ${packages.find((p) => p._id === comp.packageId)?.title} ${quantity === 1 ? "ticket" : "tickets"}?`,
       text: [
         name && `Name on the ticket: ${name}.`,
+        mails ? `Emailed to ${address}${quantity === 1 ? "" : ", one email for each"}.` : "Email is not set up on this server yet, so no email is sent.",
         to ? `Sent by SMS to +${to}.` : "No phone number, so no SMS is sent.",
         `${quantity === 1 ? "It takes a place" : "They take places"} in the package and cannot be removed afterwards.`,
       ].filter(Boolean).join(" "),
@@ -40,9 +51,10 @@ export function ComplimentaryTickets({ event, onChanged }) {
     if (sure === null) return;
     setCompState({ busy: true, error: null, done: null });
     try {
-      const tickets = await api.post(`/events/${event._id}/complimentary`, { packageId: comp.packageId, quantity, phone: to, note: name || undefined });
-      setCompState({ busy: false, error: null, done: `Issued ${tickets.length} ticket${tickets.length === 1 ? "" : "s"}: ${tickets.map(ticketRef).join(", ")}` });
+      const tickets = await api.post(`/events/${event._id}/complimentary`, { packageId: comp.packageId, quantity, email: address, phone: to, note: name || undefined });
+      setCompState({ busy: false, error: null, done: `Issued ${tickets.length} ticket${tickets.length === 1 ? "" : "s"}: ${tickets.map(ticketRef).join(", ")}.${mails ? ` Emailed to ${address}.` : ""}` });
       setComp({ ...comp, quantity: 1, note: "" });
+      setEmail("");
       phone.reset();
       onChanged?.();
     } catch (err) {
@@ -67,6 +79,7 @@ export function ComplimentaryTickets({ event, onChanged }) {
           </div>
           {/* Under the list too: on a phone the closed list is too narrow for a long name and its price. */}
           {chosen && <p className="text-xs text-ink-soft">Price: <span className="font-semibold tabular-nums">{priceOf(chosen)}</span> each, given free.</p>}
+          <EmailField id="comp-email" label="Email for the tickets" autoComplete="off" required value={email} onChange={setEmail} />
           <PhoneField ariaLabel="Phone to send the tickets to" phone={phone} placeholder="Phone, optional" />
           <input aria-label="Name on the ticket" className="input" placeholder="Name on the ticket, e.g. BANCOBU (optional)" maxLength={60} value={comp.note} onChange={(e) => setComp({ ...comp, note: e.target.value })} />
           {compState.error && <div className="notice-bad">{compState.error}</div>}

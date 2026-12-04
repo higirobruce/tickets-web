@@ -2,14 +2,17 @@
 import { useState } from "react";
 import { suggestEmail, validEmail } from "../lib/email";
 
-/** The buyer's email, with a nudge for a likely slip in the provider's name ("gmial.com"). Never blocks. */
-export default function EmailField({ id, value, onChange, disabled }) {
+/**
+ * The buyer's email, with a nudge for a likely slip in the provider's name ("gmial.com"). It never blocks by
+ * itself: the form says whether the address is required. `autoComplete` is "off" when typing someone else's.
+ */
+export default function EmailField({ id, value, onChange, disabled, label = "Email for tickets (optional)", autoComplete = "email", required }) {
   const [checked, setChecked] = useState(false);
   const suggestion = checked && value.trim() ? suggestEmail(value) : null;
   const wrong = checked && value.trim() && !validEmail(value);
   return (
     <div>
-      <label htmlFor={id} className="label">Email for tickets (optional)</label>
+      <label htmlFor={id} className="label">{label}</label>
       <input
         id={id}
         type="email"
@@ -18,7 +21,8 @@ export default function EmailField({ id, value, onChange, disabled }) {
         onChange={(e) => { onChange(e.target.value); setChecked(false); }}
         onBlur={() => setChecked(true)}
         disabled={disabled}
-        autoComplete="email"
+        autoComplete={autoComplete}
+        aria-required={required || undefined}
         aria-invalid={wrong ? true : undefined}
         aria-describedby={suggestion || wrong ? `${id}-hint` : undefined}
       />

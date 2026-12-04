@@ -14,8 +14,8 @@ function spoken(phone) {
 
 const STEPS = [
   "Call or visit one of the agents below.",
-  "Say which ticket you want and how many, and pay as the agent tells you.",
-  "Your ticket arrives by SMS once the agent has recorded the payment.",
+  "Say which ticket you want and how many, give your phone number and email, and pay as the agent tells you.",
+  "Your ticket arrives by SMS and email once the agent has recorded the payment.",
 ];
 
 function Agent({ seller }) {

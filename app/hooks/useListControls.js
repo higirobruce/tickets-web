@@ -14,6 +14,8 @@ export default function useListControls(initialSize = PAGE_SIZES[0]) {
   const [page, setPage] = useState(1);
 
   useEffect(() => {
+    // Only a changed search starts again: doing it for none would undo a page picked as the list appeared.
+    if (text.trim() === search) return;
     const timer = setTimeout(() => {
       setSearch(text.trim());
       setPage(1);

@@ -293,7 +293,7 @@ test("upcoming events on the home page slide a screenful at a time, by themselve
 test("anyone can check a ticket on the event page: not used, used, or invalid", async ({ page, request }) => {
   const { token, event } = await seed(request);
   const headers = { Authorization: `Bearer ${token}` };
-  const [ticket] = await (await request.post(`${API}/events/${event._id}/complimentary`, { headers, data: { packageId: event.packages[0]._id, quantity: 1, phone: "25779555999" } })).json();
+  const [ticket] = await (await request.post(`${API}/events/${event._id}/complimentary`, { headers, data: { packageId: event.packages[0]._id, quantity: 1, email: "guest@example.com", phone: "25779555999" } })).json();
   await page.goto(`/events/${event.slug}`);
   const box = page.getByRole("region", { name: "Check a ticket" });
   const code = box.getByLabel("Ticket code");
@@ -470,6 +470,10 @@ test("an event's sections, its More menu and a duplicate; the admin's payments",
   await expect(page.getByRole("button", { name: "Download CSV" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Tickets" }).getByRole("row")).toHaveCount(3);
   await open("Complimentary");
+  // No ticket without an email to send it to
+  await page.getByRole("button", { name: "Issue tickets" }).click();
+  await expect(page.getByText("Enter an email address")).toBeVisible();
+  await page.getByLabel("Email for the tickets").fill("guest@example.com");
   // Issuing asks first, saying what will happen; backing out issues nothing
   await page.getByRole("button", { name: "Issue tickets" }).click();
   const sure = page.getByRole("dialog", { name: "Issue 1 free Regular ticket?" });
@@ -691,6 +695,12 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
   await register.getByLabel("Event").selectOption({ index: 1 });
   await register.getByLabel("Ticket").selectOption({ index: 1 });
   await register.getByLabel("Buyer's phone").fill("79 444 555");
+  // No ticket without an email to send it to
+  await register.getByLabel("Transaction ID").fill(`DESK-${suffix}`);
+  await register.getByLabel("Amount received (BIF)").fill("5000");
+  await register.getByRole("button", { name: "Record and send ticket" }).click();
+  await expect(register.getByRole("alert")).toContainText("buyer's email");
+  await register.getByLabel("Buyer's email").fill("walkin@example.com");
   await register.getByLabel("Transaction ID").fill(`DESK-${suffix}`);
   await register.getByLabel("Amount received (BIF)").fill("5000");
   await register.getByRole("button", { name: "Record and send ticket" }).click();
@@ -739,7 +749,7 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
 
 test("a team member is deactivated and removed from their panel", async ({ page, request }) => {
   const { token, event, organiser } = await seed(request);
-  const email = `panel-${suffix}@example.com`;
+  let email = `panel-${suffix}@example.com`;
   expect((await request.post(`${API}/users/staff`, { headers: { Authorization: `Bearer ${token}` }, data: { firstName: "Pia", email, password: "gate-pass-1", events: [] } })).ok()).toBeTruthy();
 
   const signIn = async (who) => {
@@ -752,13 +762,24 @@ test("a team member is deactivated and removed from their panel", async ({ page,
 
   // The organiser gives them an event; only an admin may deactivate
   await signIn(organiser);
-  const row = page.getByRole("article", { name: email });
+  let row = page.getByRole("article", { name: email });
   await expect(row).toContainText("No events yet");
   await row.getByRole("button", { name: "Manage Pia" }).click();
   const panel = page.getByRole("dialog", { name: "Pia" });
   await expect(panel.getByRole("button", { name: "Deactivate" })).toHaveCount(0);
   await panel.getByRole("checkbox", { name: new RegExp(event.title) }).check();
   await panel.getByRole("button", { name: "Save changes" }).click();
+  await expect(row).toContainText(event.title);
+
+  // Their details can be corrected; a new email is a new username, so it asks first
+  await row.getByRole("button", { name: "Manage Pia" }).click();
+  await expect(panel.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  email = `panel-moved-${suffix}@example.com`;
+  await panel.getByLabel("Email (their username)").fill(email);
+  await panel.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("dialog", { name: `Change their login to ${email}?` }).getByRole("button", { name: "Change email" }).click();
+  await expect(panel).toHaveCount(0);
+  row = page.getByRole("article", { name: email });
   await expect(row).toContainText(event.title);
 
   await page.evaluate(() => localStorage.clear());
@@ -856,7 +877,7 @@ test("complimentary tickets are ticked in the list and printed; paid ones cannot
   const { token, event, organiser } = await seed(request);
   const headers = { Authorization: `Bearer ${token}` };
   expect((await request.post(`${API}/payments/start`, { data: { provider: "mock", eventId: event._id, packageId: event.packages[0]._id, quantity: 1, phone: "79000222" } })).ok()).toBeTruthy();
-  const issue = async (quantity, note) => expect((await request.post(`${API}/events/${event._id}/complimentary`, { headers, data: { packageId: event.packages[1]._id, quantity, note } })).ok()).toBeTruthy();
+  const issue = async (quantity, note) => expect((await request.post(`${API}/events/${event._id}/complimentary`, { headers, data: { packageId: event.packages[1]._id, quantity, note, email: "sponsor@example.com" } })).ok()).toBeTruthy();
   await issue(8, "ECONET");
   await issue(4, "BANCOBU");
 

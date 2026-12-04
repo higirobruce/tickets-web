@@ -9,9 +9,11 @@ import Breadcrumb from "../components/Breadcrumb";
 import Pager, { placeOf } from "../components/Pager";
 import { PerPage, SearchField } from "../components/ListTools";
 import { useConfirm } from "../components/Confirm";
+import EmailField from "../components/EmailField";
 import useListControls from "../hooks/useListControls";
 import useServerList from "../hooks/useServerList";
 import { api } from "../lib/api";
+import { validEmail } from "../lib/email";
 import { getSession, onSessionChange } from "../lib/session";
 import { MAX_TICKETS, saleState } from "../lib/events";
 import { eventTime } from "../lib/format";
@@ -101,7 +103,7 @@ function Waiting({ payment, onDone }) {
   );
 }
 
-const BLANK = { merchant: "", event: "", pkg: "", quantity: 1, phone: "", name: "", transactionId: "", amount: "" };
+const BLANK = { merchant: "", event: "", pkg: "", quantity: 1, phone: "", email: "", name: "", transactionId: "", amount: "" };
 
 /** For a buyer who called or came in: record the payment the agent has seen, and send the ticket. */
 function Register({ merchants, isAdmin, onDone }) {
@@ -143,19 +145,23 @@ function Register({ merchants, isAdmin, onDone }) {
     if (!merchant) return fail("Choose the merchant code that was paid.");
     if (!pkg) return fail("Choose the event and the ticket.");
     if (!isMobile(phone)) return fail(MOBILE_HINT);
+    const email = validEmail(form.email);
+    if (!email) return fail("Enter the buyer's email: the tickets are sent to it.");
     if (!form.transactionId.trim()) return fail("Enter the transaction ID from the merchant records.");
     if (Number(form.amount) !== due) return fail(`The amount received must be exactly ${money(due)}.`);
-    const seen = await ask({ title: "Have you seen this payment?", text: `${money(due)} for transaction ${form.transactionId.trim()} must be in the merchant records. The ticket is sent at once.`, action: "Yes, send the ticket", back: "Not yet" });
+    const seen = await ask({ title: "Have you seen this payment?", text: `${money(due)} for transaction ${form.transactionId.trim()} must be in the merchant records. The ticket is sent at once to +${COUNTRY_CODE} ${phone} and ${email}.`, action: "Yes, send the ticket", back: "Not yet" });
     if (seen === null) return;
     setState({ busy: true, error: null });
     try {
       const res = await api.post("/agent/register", {
         merchantId: merchant, eventId: event._id, packageId: pkg._id, quantity: Number(form.quantity), phone,
-        transactionId: form.transactionId, amount: Number(form.amount), buyer: { name: form.name.trim() || undefined },
+        transactionId: form.transactionId, amount: Number(form.amount), buyer: { name: form.name.trim() || undefined, email },
       });
       setForm({ ...BLANK, merchant: form.merchant, event: form.event });
       setState({ busy: false, error: null });
-      onDone(`Recorded. ${res.tickets?.length || 0} ticket(s) sent by SMS to +${COUNTRY_CODE} ${phone}.`);
+      // The server names the address only when it can send email.
+      const emailed = res.emailedTo ? ` and by email to ${email}` : "";
+      onDone(`Recorded. ${res.tickets?.length || 0} ticket(s) sent by SMS to +${COUNTRY_CODE} ${phone}${emailed}.${emailed ? "" : " Email is not set up on this server yet, so none was emailed."}`);
     } catch (err) {
       fail(`${err.message || err}`);
     }
@@ -197,6 +203,7 @@ function Register({ merchants, isAdmin, onDone }) {
           <input id="r-phone" type="tel" inputMode="numeric" className="input pl-14" value={form.phone} onChange={set("phone")} />
         </div>
       </div>
+      <EmailField id="r-email" label="Buyer&apos;s email" autoComplete="off" required value={form.email} onChange={(email) => setForm((was) => ({ ...was, email }))} />
       <div><label htmlFor="r-name" className="label">Buyer&apos;s name (optional)</label><input id="r-name" className="input" value={form.name} onChange={set("name")} /></div>
       <div>
         <label htmlFor="r-txn" className="label">Transaction ID</label>
