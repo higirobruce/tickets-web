@@ -5,8 +5,8 @@ import { countryHint, isMobileIn, readNumber } from "../lib/phone";
  * A phone number typed next to a country choice. The country starts as `defaultCode` (Burundi), changes when
  * it is picked, and moves by itself when the number is typed with + or 00 and another offered country's code.
  */
-export default function usePhoneInput(countries, defaultCode = "257") {
-  const [value, setValue] = useState("");
+export default function usePhoneInput(countries, defaultCode = "257", initial = "") {
+  const [value, setValue] = useState(initial);
   const [picked, setPicked] = useState(null);
   const fallback = countries.includes(defaultCode) ? defaultCode : countries[0];
   const code = picked && countries.includes(picked) ? picked : fallback;

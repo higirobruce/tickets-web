@@ -7,6 +7,7 @@ import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
 import Tile from "@/app/components/Tile";
 import Pager from "@/app/components/Pager";
+import EditOrganiser from "@/app/components/EditOrganiser";
 import { FilterField, SearchField } from "@/app/components/ListTools";
 import usePage from "@/app/hooks/usePage";
 import { eventTime, formatDateTime } from "@/app/lib/format";
@@ -34,7 +35,7 @@ const SHOW_STATUS = [["", "All organisers"], ["pending", "Waiting for approval"]
 const TOOLS_FROM = 8; // below this many organisers, the table needs no search
 
 /** The organisers table: search and filter once there are enough to need them, ten to a page. */
-function Organisers({ organisers, onStatus }) {
+function Organisers({ organisers, onStatus, onEdit }) {
   const [text, setText] = useState("");
   const [show, setShow] = useState("");
   const needle = text.trim().toLowerCase();
@@ -68,6 +69,7 @@ function Organisers({ organisers, onStatus }) {
                   <div className="flex flex-col items-start gap-2">
                     <span className={STATUS[statusOf(o)].chip}>{STATUS[statusOf(o)].label}</span>
                     <div className="flex gap-2">
+                      <button type="button" className="btn-ghost btn-sm" aria-label={`Edit ${o.email}`} onClick={() => onEdit(o)}>Edit</button>
                       {statusOf(o) !== "active" && (
                         <button type="button" className="btn-primary btn-sm" aria-label={`Activate ${o.email}`} onClick={() => onStatus(o, "active")}>Activate</button>
                       )}
@@ -103,6 +105,7 @@ export default function Platform() {
   const [error, setError] = useState(null);
   const [user, setUser] = useState(null);
   const [onSale, setOnSale] = useState(null);
+  const [editing, setEditing] = useState(null); // the organiser whose details are being corrected
 
   function load() {
     api.get("/admin/overview").then(setData).catch((err) => setError(`${err.message || err}`));
@@ -159,7 +162,8 @@ export default function Platform() {
         <Tile label="Checked in" value={totals.consumed.toLocaleString()} />
       </div>
 
-      <Organisers organisers={organisers} onStatus={setStatus} />
+      <Organisers organisers={organisers} onStatus={setStatus} onEdit={setEditing} />
+      {editing && <EditOrganiser account={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
 
       <section className="space-y-3">
         <h2 className="section-title">Recent events</h2>
