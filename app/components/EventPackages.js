@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { managePath, priceText } from "../lib/events";
+import { packageRows } from "./EventOverview";
 
 /** What is on sale for the event, and how much of each is left. Changes are made on the edit screen. */
-export default function EventPackages({ event }) {
+export default function EventPackages({ event, byPackage }) {
   const packages = event.packages || [];
+  // The server keeps a running count only where there is a limit; for the others, count the tickets issued.
+  const issued = new Map(packageRows(event, byPackage).map((r) => [r.id, r.paid + r.complimentary]));
   return (
     <section aria-label="Packages" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -26,7 +29,7 @@ export default function EventPackages({ event }) {
                     <td className="font-medium">{p.title}</td>
                     <td className="num font-semibold">{priceText(p)}</td>
                     <td className="num">{capped ? p.capacity.toLocaleString() : "No limit"}</td>
-                    <td className="num" title="Sold, given free, or being paid for">{(p.sold ?? 0).toLocaleString()}</td>
+                    <td className="num" title={capped ? "Sold, given free, or being paid for" : "Sold or given free"}>{((capped ? p.sold : issued.get(p._id)) ?? 0).toLocaleString()}</td>
                     <td className="num">{capped ? (p.remaining ?? 0).toLocaleString() : "—"}</td>
                     <td><span className={p.soldOut ? "chip-muted" : "chip-ok"}>{p.soldOut ? "Sold out" : "Yes"}</span></td>
                   </tr>

@@ -45,7 +45,7 @@ function Dashboard({ data, refreshedAt, load }) {
       <EventTabs base={managePath(event)} current={tab} />
 
       {tab === "overview" && <EventOverview event={event} totals={totals} byPackage={byPackage} />}
-      {tab === "packages" && <EventPackages event={event} />}
+      {tab === "packages" && <EventPackages event={event} byPackage={byPackage} />}
       {tab === "attendees" && (
         <div className="space-y-4">
           <AttendeeDownload event={event} />
