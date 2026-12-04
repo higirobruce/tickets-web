@@ -482,7 +482,12 @@ test("an event's sections, its More menu and a duplicate; the admin's payments",
   await expect(page.getByText(/^Issued /)).toHaveCount(0);
   await page.getByRole("button", { name: "Issue tickets" }).click();
   await sure.getByRole("button", { name: "Issue 1 ticket" }).click();
+  // The new ticket is shown where it now is: at the top of the attendees
+  await expect(sections.getByRole("link", { name: "Attendees" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByText(/^Issued 1 ticket:/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tickets" }).getByRole("row")).toHaveCount(4);
+  await page.getByRole("link", { name: "Issue more tickets" }).click();
+  await expect(page.getByLabel("Email for the tickets")).toHaveValue("");
   await open("Messages");
   await expect(page.getByRole("button", { name: "Send SMS" })).toBeVisible();
   await open("Gate staff");
@@ -678,6 +683,9 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
 
   // The agent sees their point of sale and only the payment to their code
   await signIn(page, agent);
+  // Recording a sale is open from the start; what buyers sent is one tab away
+  await expect(page.getByRole("tab", { name: "Register a payment" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: /^Waiting/ }).click();
   await expect(page.getByText(place.address)).toBeVisible();
   const waiting = page.getByRole("article", { name: /^Payment / });
   await expect(waiting).toHaveCount(1);
@@ -705,9 +713,13 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
   await register.getByLabel("Amount received (BIF)").fill("5000");
   await register.getByRole("button", { name: "Record and send ticket" }).click();
   await page.getByRole("button", { name: "Yes, send the ticket" }).click();
-  await expect(page.getByRole("status")).toContainText("Recorded.");
-  await page.getByRole("tab", { name: "Done" }).click();
+  // A recorded sale is shown where it now is, and the next one starts with the same merchant and event
+  await expect(page.getByRole("tab", { name: "Done" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("status").filter({ hasText: "Recorded." })).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(`DESK-${suffix}`) })).toContainText(one.code);
+  await page.getByRole("button", { name: "Register another payment" }).click();
+  await expect(register.getByLabel("Ticket")).toBeEnabled();
+  await expect(register.getByLabel("Transaction ID")).toHaveValue("");
 
   // Given the second code too, the agent now sees its payment and chooses between the two
   await member.getByRole("button", { name: "Manage Aline" }).click();
@@ -724,6 +736,7 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
   await expect(person).toHaveCount(0);
   await expect(member).toContainText(two.code);
   await page.reload();
+  await page.getByRole("tab", { name: /^Waiting/ }).click();
   await expect(waiting).toContainText(`TWO-${suffix}`);
   await page.getByRole("tab", { name: "Register a payment" }).click();
   await expect(register.getByLabel("Merchant").locator("option")).toHaveCount(3);
@@ -915,10 +928,18 @@ test("complimentary tickets are ticked in the list and printed; paid ones cannot
   // One of them is scanned at the gate meanwhile: it is unticked, and the rest can be printed
   const { tickets } = await (await request.get(`${API}/events/${event._id}/tickets?q=bancobu`, { headers })).json();
   expect((await request.post(`${API}/tickets/consume/${tickets[0].code}`, { headers })).ok()).toBeTruthy();
-  await bar.getByRole("button", { name: "Print 4 tickets (PDF)" }).click();
+  await bar.getByRole("button", { name: "Preview and print 4 tickets" }).click();
   await expect(bar.getByRole("alert")).toContainText("1 ticket could no longer be printed and was unticked.");
   await expect(bar).toContainText("3 tickets selected · 1 A4 sheet");
-  const [file] = await Promise.all([page.waitForEvent("download"), bar.getByRole("button", { name: "Print 3 tickets (PDF)" }).click()]);
+  // The PDF is looked at first; closing it prints and saves nothing
+  const preview = page.getByRole("dialog", { name: "Print 3 tickets" });
+  await bar.getByRole("button", { name: "Preview and print 3 tickets" }).click();
+  await expect(preview).toContainText("1 A4 sheet");
+  await preview.getByRole("button", { name: "Close" }).last().click();
+  await expect(preview).toHaveCount(0);
+  await expect(bar.getByRole("status")).toHaveCount(0);
+  await bar.getByRole("button", { name: "Preview and print 3 tickets" }).click();
+  const [file] = await Promise.all([page.waitForEvent("download"), preview.getByRole("button", { name: "Download PDF" }).click()]);
   expect(file.suggestedFilename()).toBe("complimentary-tickets.pdf");
   expect(require("fs").readFileSync(await file.path()).subarray(0, 5).toString()).toBe("%PDF-");
   await expect(bar.getByRole("status")).toContainText("print at 100%");

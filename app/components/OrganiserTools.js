@@ -12,14 +12,14 @@ import { ticketRef } from "@/app/lib/tickets";
 
 const priceOf = (pkg) => `${pkg.price?.toLocaleString()} ${pkg.currency || "BIF"}`;
 
-/** Free tickets for guests, press and sponsors. */
-export function ComplimentaryTickets({ event, onChanged }) {
+/** Free tickets for guests, press and sponsors. `onIssued` is given what to tell the person once they are made. */
+export function ComplimentaryTickets({ event, onIssued }) {
   const packages = event.packages || [];
   const [comp, setComp] = useState({ packageId: packages[0]?._id || "", quantity: 1, note: "" });
   const phone = usePhoneInput(useCountries());
   const [email, setEmail] = useState("");
   const [mails, setMails] = useState(true); // false once the server says it cannot send email
-  const [compState, setCompState] = useState({ busy: false, error: null, done: null });
+  const [compState, setCompState] = useState({ busy: false, error: null });
   const [ask, asking] = useConfirm();
   const chosen = packages.find((p) => p._id === comp.packageId);
 
@@ -30,9 +30,9 @@ export function ComplimentaryTickets({ event, onChanged }) {
   async function issueComplimentary(e) {
     e.preventDefault();
     const address = validEmail(email);
-    if (!address) return setCompState({ busy: false, error: "Enter an email address: the tickets are sent to it.", done: null });
+    if (!address) return setCompState({ busy: false, error: "Enter an email address: the tickets are sent to it." });
     const wrong = phone.problem();
-    if (wrong) return setCompState({ busy: false, error: wrong, done: null });
+    if (wrong) return setCompState({ busy: false, error: wrong });
     const number = phone.value.trim() ? phone.read() : null;
     const to = number ? `${number.code}${number.local}` : undefined;
     const quantity = Math.max(1, Math.min(50, Math.floor(Number(comp.quantity)) || 1));
@@ -49,16 +49,12 @@ export function ComplimentaryTickets({ event, onChanged }) {
       action: `Issue ${many}`,
     });
     if (sure === null) return;
-    setCompState({ busy: true, error: null, done: null });
+    setCompState({ busy: true, error: null });
     try {
       const tickets = await api.post(`/events/${event._id}/complimentary`, { packageId: comp.packageId, quantity, email: address, phone: to, note: name || undefined });
-      setCompState({ busy: false, error: null, done: `Issued ${tickets.length} ticket${tickets.length === 1 ? "" : "s"}: ${tickets.map(ticketRef).join(", ")}.${mails ? ` Emailed to ${address}.` : ""}` });
-      setComp({ ...comp, quantity: 1, note: "" });
-      setEmail("");
-      phone.reset();
-      onChanged?.();
+      onIssued(`Issued ${tickets.length} ticket${tickets.length === 1 ? "" : "s"}: ${tickets.map(ticketRef).join(", ")}.${mails ? ` Emailed to ${address}.` : ""}`);
     } catch (err) {
-      setCompState({ busy: false, error: `${err.message || err}`, done: null });
+      setCompState({ busy: false, error: `${err.message || err}` });
     }
   }
 
@@ -83,7 +79,6 @@ export function ComplimentaryTickets({ event, onChanged }) {
           <PhoneField ariaLabel="Phone to send the tickets to" phone={phone} placeholder="Phone, optional" />
           <input aria-label="Name on the ticket" className="input" placeholder="Name on the ticket, e.g. BANCOBU (optional)" maxLength={60} value={comp.note} onChange={(e) => setComp({ ...comp, note: e.target.value })} />
           {compState.error && <div className="notice-bad">{compState.error}</div>}
-          {compState.done && <div className="notice-ok">{compState.done}</div>}
           <button type="submit" className="btn-secondary btn-sm" disabled={compState.busy || !comp.packageId}>{compState.busy ? "Issuing..." : "Issue tickets"}</button>
         </>
       )}

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Admin from "../admin/page";
 import AuthShell from "../components/AuthShell";
@@ -106,9 +106,9 @@ function Waiting({ payment, onDone }) {
 const BLANK = { merchant: "", event: "", pkg: "", quantity: 1, phone: "", email: "", name: "", transactionId: "", amount: "" };
 
 /** For a buyer who called or came in: record the payment the agent has seen, and send the ticket. */
-function Register({ merchants, isAdmin, onDone }) {
+function Register({ merchants, isAdmin, kept, onDone }) {
   const [events, setEvents] = useState(null);
-  const [form, setForm] = useState(BLANK);
+  const [form, setForm] = useState(() => ({ ...BLANK, ...kept.current })); // the merchant and event of the last sale
   const [state, setState] = useState({ busy: false, error: null });
   const [ask, asking] = useConfirm();
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
@@ -157,8 +157,7 @@ function Register({ merchants, isAdmin, onDone }) {
         merchantId: merchant, eventId: event._id, packageId: pkg._id, quantity: Number(form.quantity), phone,
         transactionId: form.transactionId, amount: Number(form.amount), buyer: { name: form.name.trim() || undefined, email },
       });
-      setForm({ ...BLANK, merchant: form.merchant, event: form.event });
-      setState({ busy: false, error: null });
+      kept.current = { merchant: form.merchant, event: form.event };
       // The server names the address only when it can send email.
       const emailed = res.emailedTo ? ` and by email to ${email}` : "";
       onDone(`Recorded. ${res.tickets?.length || 0} ticket(s) sent by SMS to +${COUNTRY_CODE} ${phone}${emailed}.${emailed ? "" : " Email is not set up on this server yet, so none was emailed."}`);
@@ -293,11 +292,13 @@ function Done({ isAdmin, active }) {
 }
 
 function Desk({ user }) {
-  const [tab, setTab] = useState("waiting");
+  const [tab, setTab] = useState("register"); // recording a sale is what agents come here to do
   const [notice, setNotice] = useState(null);
   const [mine, setMine] = useState(null); // { merchants, pointOfSale }: the codes this person handles
   const [mineError, setMineError] = useState(null);
   const list = useListControls();
+  const lastSale = useRef({});
+  const noticeBox = useRef(null);
   const queue = useServerList("/agent/payments", { q: list.search, page: list.page, size: list.size }, { refreshMs: REFRESH_MS, onPage: list.setPage });
   const waiting = queue.data;
   const error = queue.error;
@@ -314,6 +315,15 @@ function Desk({ user }) {
     if (message) setNotice(message);
     queue.reload();
   };
+  // A recorded sale is shown where it now is: at the top of what was decided.
+  const recorded = (message) => {
+    setTab("done");
+    finished(message);
+  };
+  // The button that was pressed may be far down the page.
+  useEffect(() => {
+    noticeBox.current?.scrollIntoView({ block: "nearest" });
+  }, [notice]);
   const everyone = !list.search;
   const tabs = [["waiting", `Waiting${waiting && everyone ? ` (${waiting.total})` : ""}`], ["register", "Register a payment"], ["done", "Done"]];
 
@@ -345,8 +355,13 @@ function Desk({ user }) {
         </div>
         {tab === "waiting" && <button type="button" className="btn-ghost btn-sm mb-2" onClick={queue.reload}>Refresh</button>}
       </div>
-      {notice && <div role="status" className="notice-ok">{notice}</div>}
-      {agent && mine && mine.merchants.length === 0 && <p className="notice-warn">You have no merchant code yet, so no payments show here. Ask the admin to give you one.</p>}
+      {notice && (
+        <div ref={noticeBox} role="status" className="notice-ok scroll-mt-24 flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 break-words">{notice}</span>
+          {tab === "done" && <button type="button" className="link" onClick={() => { setTab("register"); setNotice(null); }}>Register another payment</button>}
+        </div>
+      )}
+      {agent && mine && mine.merchants.length === 0 && tab !== "register" && <p className="notice-warn">You have no merchant code yet, so no payments show here. Ask the admin to give you one.</p>}
       {error && tab === "waiting" && <div role="alert" className="notice-bad">{error}</div>}
 
       {tab === "waiting" && (
@@ -371,7 +386,7 @@ function Desk({ user }) {
         )
       )}
       {tab === "register" && (
-        mine ? <Register merchants={mine.merchants} isAdmin={!agent} onDone={finished} />
+        mine ? <Register merchants={mine.merchants} isAdmin={!agent} kept={lastSale} onDone={recorded} />
           : mineError ? <div role="alert" className="notice-bad">{mineError}</div> : <Loader />
       )}
       {tab === "done" && <Done isAdmin={user.role === "admin"} active />}

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
 import Breadcrumb from "@/app/components/Breadcrumb";
@@ -20,6 +20,21 @@ function Dashboard({ data, refreshedAt, load }) {
   const actions = useEventActions(event, load);
   const asked = useSearchParams().get("tab");
   const tab = EVENT_TABS.some(([id]) => id === asked) && asked !== "badges" ? asked : "overview";
+  const router = useRouter();
+  const [issued, setIssued] = useState(null); // what to say above the list about free tickets just made
+  const issuedBox = useRef(null);
+
+  // Free tickets are shown where they now are, at the top of the list, ready to print.
+  const showIssued = (message) => {
+    setIssued(message);
+    load();
+    router.push(`${managePath(event)}?tab=attendees`, { scroll: false });
+  };
+  // Said once: gone as soon as the person moves on from the list.
+  useEffect(() => {
+    if (tab === "attendees") issuedBox.current?.scrollIntoView({ block: "nearest" });
+    else setIssued(null);
+  }, [tab]);
 
   return (
     <main className="page py-7 space-y-5">
@@ -49,11 +64,17 @@ function Dashboard({ data, refreshedAt, load }) {
       {tab === "packages" && <EventPackages event={event} byPackage={byPackage} />}
       {tab === "attendees" && (
         <div className="space-y-4">
+          {issued && (
+            <div ref={issuedBox} role="status" className="notice-ok scroll-mt-24 flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0 break-words">{issued}</span>
+              <Link href={`${managePath(event)}?tab=complimentary`} scroll={false} className="link">Issue more tickets</Link>
+            </div>
+          )}
           <AttendeeDownload event={event} />
           <TicketList event={event._id} refreshedAt={refreshedAt} />
         </div>
       )}
-      {tab === "complimentary" && <ComplimentaryTickets event={event} onChanged={load} />}
+      {tab === "complimentary" && <ComplimentaryTickets event={event} onIssued={showIssued} />}
       {tab === "messages" && <MessageHolders event={event} />}
       {tab === "staff" && <EventStaff event={event} />}
     </main>
