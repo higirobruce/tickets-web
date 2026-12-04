@@ -26,6 +26,8 @@ const WHY = {
   InsufficientCredit: "the SMS account has no money left",
   InvalidPhoneNumber: "the number is not valid",
   InvalidSenderId: "the sender name is not approved",
+  NO_FUNDS: "the SMS account has no money left",
+  UNSUBSCRIBED: "the number has blocked these messages",
 };
 
 const explain = (code) => (WHY[code] ? `${WHY[code]} (${code})` : code);
