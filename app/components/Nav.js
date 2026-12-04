@@ -35,6 +35,7 @@ function menuFor(user) {
       // Merchant payments are reached from the Payments page, so they belong to it.
       { href: "/admin/payments", label: "Payments", also: ["/agent"] },
       team,
+      { href: "/admin/merchants", label: "Merchants" },
     ],
     scan: true,
   };

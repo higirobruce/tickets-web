@@ -19,6 +19,7 @@ import { localNumber, isMobile, MOBILE_HINT, COUNTRY_CODE } from "../lib/phone";
 const REFRESH_MS = 30000;
 const money = (amount, currency) => `${Number(amount).toLocaleString()} ${currency || "BIF"}`;
 const when = (value) => eventTime(value).format("D MMM, HH:mm");
+const merchantLabel = (m) => (m ? `${m.code} · ${m.name}` : "—");
 const STATUS = {
   SUCCESSFUL: { label: "Confirmed", chip: "chip-ok" },
   FAILED: { label: "Rejected", chip: "chip-bad" },
@@ -66,7 +67,8 @@ function Waiting({ payment, onDone }) {
           <div className="font-display font-semibold text-2xl tabular-nums">{money(payment.amount, payment.currency)}</div>
         </div>
       </div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3 lg:grid-cols-5">
+        <div><dt className="text-ink-soft">Merchant</dt><dd className="font-medium break-words">{merchantLabel(payment.merchant)}</dd></div>
         <div>
           <dt className="text-ink-soft">Paid from</dt>
           <dd className="font-medium tabular-nums">+{payment.phone}</dd>
@@ -90,10 +92,10 @@ function Waiting({ payment, onDone }) {
   );
 }
 
-const BLANK = { event: "", pkg: "", quantity: 1, phone: "", name: "", transactionId: "", amount: "" };
+const BLANK = { merchant: "", event: "", pkg: "", quantity: 1, phone: "", name: "", transactionId: "", amount: "" };
 
 /** For a buyer who called or came in: record the payment the agent has seen, and send the ticket. */
-function Register({ onDone }) {
+function Register({ merchants, isAdmin, onDone }) {
   const [events, setEvents] = useState(null);
   const [form, setForm] = useState(BLANK);
   const [state, setState] = useState({ busy: false, error: null });
@@ -105,6 +107,15 @@ function Register({ onDone }) {
       .catch((err) => setState({ busy: false, error: `${err.message || err}` }));
   }, []);
 
+  if (!merchants.length) {
+    return (
+      <div className="card p-6 text-sm text-ink-soft">
+        {isAdmin
+          ? <>Add a merchant on the <Link href="/admin/merchants" className="link">Merchants</Link> page before registering a payment.</>
+          : "You have no merchant code yet. Ask the admin to give you one."}
+      </div>
+    );
+  }
   if (!events) return state.error ? <div className="notice-bad">{state.error}</div> : <Loader />;
   if (!events.length) return <div className="card p-6 text-sm text-ink-soft">None of your events is selling tickets at the moment.</div>;
 
@@ -112,11 +123,14 @@ function Register({ onDone }) {
   const packages = (event?.packages || []).filter((p) => !p.soldOut && (p.currency || "BIF") === "BIF");
   const pkg = packages.find((p) => p._id === form.pkg);
   const due = pkg ? pkg.price * Number(form.quantity) : null;
+  // With one code there is nothing to choose.
+  const merchant = merchants.length === 1 ? merchants[0]._id : form.merchant;
 
   async function submit(e) {
     e.preventDefault();
     const fail = (error) => setState({ busy: false, error });
     const phone = localNumber(form.phone);
+    if (!merchant) return fail("Choose the merchant code that was paid.");
     if (!pkg) return fail("Choose the event and the ticket.");
     if (!isMobile(phone)) return fail(MOBILE_HINT);
     if (!form.transactionId.trim()) return fail("Enter the transaction ID from the merchant records.");
@@ -125,10 +139,10 @@ function Register({ onDone }) {
     setState({ busy: true, error: null });
     try {
       const res = await api.post("/agent/register", {
-        eventId: event._id, packageId: pkg._id, quantity: Number(form.quantity), phone,
+        merchantId: merchant, eventId: event._id, packageId: pkg._id, quantity: Number(form.quantity), phone,
         transactionId: form.transactionId, amount: Number(form.amount), buyer: { name: form.name.trim() || undefined },
       });
-      setForm({ ...BLANK, event: form.event });
+      setForm({ ...BLANK, merchant: form.merchant, event: form.event });
       setState({ busy: false, error: null });
       onDone(`Recorded. ${res.tickets?.length || 0} ticket(s) sent by SMS to +${COUNTRY_CODE} ${phone}.`);
     } catch (err) {
@@ -137,7 +151,14 @@ function Register({ onDone }) {
   }
 
   return (
-    <form onSubmit={submit} aria-label="Register a buyer" className="card p-5 grid gap-3 sm:grid-cols-2">
+    <form onSubmit={submit} aria-label="Register a payment" className="card p-5 grid gap-3 sm:grid-cols-2">
+      <div className="sm:col-span-2">
+        <label htmlFor="r-merchant" className="label">Merchant</label>
+        <select id="r-merchant" className="input" value={merchant} onChange={set("merchant")}>
+          {merchants.length > 1 && <option value="">Choose a merchant</option>}
+          {merchants.map((m) => <option key={m._id} value={m._id}>{merchantLabel(m)}</option>)}
+        </select>
+      </div>
       <div className="sm:col-span-2">
         <label htmlFor="r-event" className="label">Event</label>
         <select id="r-event" className="input" value={form.event} onChange={(e) => setForm({ ...form, event: e.target.value, pkg: "" })}>
@@ -148,7 +169,7 @@ function Register({ onDone }) {
       <div>
         <label htmlFor="r-pkg" className="label">Ticket</label>
         <select id="r-pkg" className="input" value={form.pkg} onChange={set("pkg")} disabled={!event}>
-          <option value="">Choose a ticket</option>
+          <option value="">{event ? "Choose a ticket" : "Choose the event first"}</option>
           {packages.map((p) => <option key={p._id} value={p._id}>{p.title} · {money(p.price, p.currency)}</option>)}
         </select>
       </div>
@@ -213,7 +234,7 @@ function Done({ isAdmin, active }) {
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-3 items-end">
-            <SearchField id="done-search" value={list.text} onChange={list.setText} placeholder="Transaction ID, phone, buyer or event" />
+            <SearchField id="done-search" value={list.text} onChange={list.setText} placeholder="Transaction ID, merchant, phone, buyer or event" />
             <PerPage id="done-size" value={list.size} onChange={list.setSize} />
           </div>
           {payments.length === 0 ? (
@@ -222,11 +243,12 @@ function Done({ isAdmin, active }) {
             <>
               <div className={`card overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
                 <table className="data-table">
-                  <thead><tr><th>Transaction ID</th><th>Result</th><th className="num">Amount</th><th>By</th><th>When</th><th>Phone</th><th>Event</th><th>Tickets</th></tr></thead>
+                  <thead><tr><th>Transaction ID</th><th>Merchant</th><th>Result</th><th className="num">Amount</th><th>By</th><th>When</th><th>Phone</th><th>Event</th><th>Tickets</th></tr></thead>
                   <tbody>
                     {payments.map((p) => (
                       <tr key={p.refId}>
                         <td className="font-medium nowrap">{p.transactionId}</td>
+                        <td className="nowrap">{merchantLabel(p.merchant)}</td>
                         <td className="nowrap">
                           <span className={STATUS[p.status]?.chip || "chip-muted"}>{STATUS[p.status]?.label || p.status}</span>
                           {p.direct && <span className="chip-muted ml-1">Direct</span>}
@@ -254,17 +276,27 @@ function Done({ isAdmin, active }) {
 function Desk({ user }) {
   const [tab, setTab] = useState("waiting");
   const [notice, setNotice] = useState(null);
+  const [mine, setMine] = useState(null); // { merchants, pointOfSale }: the codes this person handles
+  const [mineError, setMineError] = useState(null);
   const list = useListControls();
   const queue = useServerList("/agent/payments", { q: list.search, page: list.page, size: list.size }, { refreshMs: REFRESH_MS, onPage: list.setPage });
   const waiting = queue.data;
   const error = queue.error;
+  const agent = user.role === "agent";
+
+  // Read again on each tab, so a code the admin has just given shows without a reload.
+  useEffect(() => {
+    api.get("/agent/desk")
+      .then((data) => { setMine(data); setMineError(null); })
+      .catch((err) => setMineError(`${err.message || err}`));
+  }, [tab]);
 
   const finished = (message) => {
     if (message) setNotice(message);
     queue.reload();
   };
   const everyone = !list.search;
-  const tabs = [["waiting", `Waiting${waiting && everyone ? ` (${waiting.total})` : ""}`], ["register", "Register a buyer"], ["done", "Done"]];
+  const tabs = [["waiting", `Waiting${waiting && everyone ? ` (${waiting.total})` : ""}`], ["register", "Register a payment"], ["done", "Done"]];
 
   return (
     <main className="page py-7 space-y-5">
@@ -272,8 +304,19 @@ function Desk({ user }) {
       <div className="space-y-1 max-w-3xl">
         <h1 className="page-title">Merchant payments</h1>
         <p className="text-sm text-ink-soft">
-          Confirm a payment only after you have found its transaction ID, amount and phone number in the TikMoney merchant records. A screenshot or message shown by a buyer is not proof.
+          Confirm a payment only after you have found its transaction ID, amount and phone number in the TikMoney records of its merchant code. A screenshot or message shown by a buyer is not proof.
         </p>
+        {agent && mine?.pointOfSale && (
+          <p className="text-sm">
+            Point of sale: <span className="font-medium">{mine.pointOfSale.name}</span>, {mine.pointOfSale.address}
+          </p>
+        )}
+        {agent && mine?.merchants.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 text-sm">
+            Your merchant codes:
+            {mine.merchants.map((m) => <span key={m._id} className="chip-muted !whitespace-normal break-words">{merchantLabel(m)}</span>)}
+          </div>
+        )}
       </div>
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line">
         <div role="tablist" aria-label="Merchant payments" className="tabs !border-b-0">
@@ -284,17 +327,18 @@ function Desk({ user }) {
         {tab === "waiting" && <button type="button" className="btn-ghost btn-sm mb-2" onClick={queue.reload}>Refresh</button>}
       </div>
       {notice && <div role="status" className="notice-ok">{notice}</div>}
+      {agent && mine && mine.merchants.length === 0 && <p className="notice-warn">You have no merchant code yet, so no payments show here. Ask the admin to give you one.</p>}
       {error && tab === "waiting" && <div role="alert" className="notice-bad">{error}</div>}
 
       {tab === "waiting" && (
         !waiting ? !error && <Loader /> : waiting.total === 0 && everyone ? (
           <div className="card p-6 text-sm text-ink-soft">
-            No payments are waiting{user.role === "agent" ? " on your events" : ""}. This list refreshes by itself.
+            No payments are waiting{agent ? " on your merchant codes and events" : ""}. This list refreshes by itself.
           </div>
         ) : (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-3 items-end">
-              <SearchField id="waiting-search" value={list.text} onChange={list.setText} placeholder="Transaction ID, phone, buyer or event" />
+              <SearchField id="waiting-search" value={list.text} onChange={list.setText} placeholder="Transaction ID, merchant, phone, buyer or event" />
             </div>
             {waiting.payments.length === 0 ? (
               <div className="card p-6 text-sm text-ink-soft">No waiting payment matches. <button type="button" className="link" onClick={list.clear}>Show all</button></div>
@@ -307,7 +351,10 @@ function Desk({ user }) {
           </div>
         )
       )}
-      {tab === "register" && <Register onDone={finished} />}
+      {tab === "register" && (
+        mine ? <Register merchants={mine.merchants} isAdmin={!agent} onDone={finished} />
+          : mineError ? <div role="alert" className="notice-bad">{mineError}</div> : <Loader />
+      )}
       {tab === "done" && <Done isAdmin={user.role === "admin"} active />}
     </main>
   );

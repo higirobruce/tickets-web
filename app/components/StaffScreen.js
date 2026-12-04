@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { getSession, onSessionChange } from "../lib/session";
 
 /** The screens people work in once signed in. Everything else is the public site. */
-const WORK = /^\/(organiser|agent|scan|profile|admin\/(platform|payments))(\/|$)/;
+const WORK = /^\/(organiser|agent|scan|profile|admin\/(platform|payments|merchants))(\/|$)/;
 
 /**
  * Marks a signed-in work screen. The stylesheet gives marked screens their own design (colours, type,

@@ -23,6 +23,9 @@ test.beforeAll(async ({ request }) => {
   expect(made.ok()).toBeTruthy();
   const db = await mongoose.createConnection(process.env.E2E_DB).asPromise();
   await db.collection("users").updateOne({ email: admin.email }, { $set: { role: "admin", status: "active" } });
+  // Merchants left by an earlier run would add a second payment method to every checkout.
+  await db.collection("merchants").deleteMany({});
+  await db.collection("points_of_sale").deleteMany({});
   await db.close();
 });
 
@@ -332,7 +335,7 @@ test("the menu follows the account, and the events page sorts events into tabs",
   const desk = await (await browser.newContext()).newPage();
   await signIn(desk, admin);
   const adminMenu = desk.getByRole("navigation", { name: "Main" });
-  await expect(adminMenu.getByRole("link")).toHaveText(["Overview", "Events", "Payments", "Team", "Scan tickets"]);
+  await expect(adminMenu.getByRole("link")).toHaveText(["Overview", "Events", "Payments", "Team", "Merchants", "Scan tickets"]);
   await adminMenu.getByRole("link", { name: "Payments" }).click();
   await desk.getByRole("link", { name: "Merchant payments" }).click();
   await expect(desk).toHaveURL("/agent");
@@ -445,4 +448,124 @@ test("an event's sections, its More menu and a duplicate; the admin's payments",
   const csv = require("fs").readFileSync(await file.path(), "utf8").trim().split("\n");
   expect(csv).toHaveLength(2);
   expect(csv[1]).toContain(`${event.title},Regular,mock,SUCCESSFUL,10000,BIF,25779555123`);
+});
+
+test("merchant codes: the buyer chooses one, and the agent sees only theirs", async ({ page, request, browser }) => {
+  const { event } = await seed(request);
+  const one = { code: `A${suffix}`, name: `Bar Alpha ${suffix}` };
+  const two = { code: `B${suffix}`, name: `Shop Beta ${suffix}` };
+  const place = { name: `Zanzi Bar ${suffix}`, address: "Bujumbura, Avenue 18, Kabezi" };
+  const agent = { email: `agent-${suffix}@example.com`, password: "agent-pass-1" };
+
+  const signIn = async (on, who) => {
+    await on.goto(who === admin ? "/organiser" : "/agent");
+    await on.getByLabel("Your username").fill(who.email);
+    await on.getByLabel("Password").fill(who.password);
+    await on.getByRole("button", { name: "Sign in" }).click();
+    await expect(on.getByRole("button", { name: /^Account:/ })).toBeVisible();
+  };
+
+  // The admin keeps merchants and points of sale
+  const boss = await (await browser.newContext()).newPage();
+  await signIn(boss, admin);
+  await boss.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Merchants" }).click();
+  await expect(boss.getByRole("heading", { name: "Merchants", level: 1 })).toBeVisible();
+  const dialog = boss.getByRole("dialog");
+  for (const merchant of [one, two]) {
+    await boss.getByRole("button", { name: "Add merchant" }).click();
+    await dialog.getByLabel("Merchant code").fill(merchant.code);
+    await dialog.getByLabel("Merchant name").fill(merchant.name);
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(boss.getByRole("row", { name: new RegExp(merchant.code) })).toBeVisible();
+  }
+  await boss.getByRole("button", { name: "Add point of sale" }).click();
+  await dialog.getByLabel("Point of sale name").fill(place.name);
+  await dialog.getByLabel("Address").fill(place.address);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(boss.getByRole("row", { name: new RegExp(place.name) })).toBeVisible();
+
+  // An agent is given a point of sale, one code and one event
+  await boss.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Team" }).click();
+  const form = boss.getByRole("form", { name: "Add a person" });
+  await form.getByLabel("Account type").selectOption("agent");
+  await form.getByLabel("First name").fill("Aline");
+  await form.getByLabel("Email (their username)").fill(agent.email);
+  await form.getByLabel("Password").fill(agent.password);
+  await form.getByRole("checkbox", { name: new RegExp(event.title) }).first().check();
+  await form.getByRole("button", { name: "Add agent" }).click();
+  await expect(form.getByRole("alert")).toContainText("point of sale");
+  await form.getByLabel("Point of sale").selectOption({ label: `${place.name} · ${place.address}` });
+  await form.getByRole("checkbox", { name: new RegExp(one.code) }).check();
+  await form.getByRole("button", { name: "Add agent" }).click();
+  const member = boss.getByRole("article", { name: agent.email });
+  await expect(member).toContainText(place.name);
+  await expect(member).toContainText(`${one.code} · ${one.name}`);
+
+  // Two buyers, each paying a different code
+  const buy = async (merchant, transactionId) => {
+    const buyer = await (await browser.newContext()).newPage();
+    await buyer.goto(`/events/${event.slug}`);
+    await buyer.getByRole("radio", { name: /Regular/ }).click();
+    await buyer.getByRole("button", { name: "Pay 5,000 BIF" }).click();
+    await buyer.getByRole("radio", { name: /Merchant code/ }).click();
+    await buyer.getByLabel("Phone number you paid from").fill("79 222 333");
+    await buyer.getByLabel("Transaction ID").fill(transactionId);
+    const send = buyer.getByRole("button", { name: "I have paid, send for confirmation" });
+    await send.click();
+    await expect(buyer.getByRole("alert").filter({ hasText: "Choose the merchant code" })).toBeVisible();
+    await buyer.getByRole("radio", { name: new RegExp(merchant.code) }).check();
+    await expect(buyer.getByText(`merchant code ${merchant.code}.`)).toBeVisible();
+    await send.click();
+    await expect(buyer.getByText("Waiting for confirmation")).toBeVisible();
+    await expect(buyer.getByText(`to merchant code ${merchant.code}`)).toBeVisible();
+  };
+  await buy(one, `ONE-${suffix}`);
+  await buy(two, `TWO-${suffix}`);
+
+  // The agent sees their point of sale and only the payment to their code
+  await signIn(page, agent);
+  await expect(page.getByText(place.address)).toBeVisible();
+  const waiting = page.getByRole("article", { name: /^Payment / });
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting).toContainText(`${one.code} · ${one.name}`);
+  await waiting.getByLabel("Amount received (BIF)").fill("5000");
+  await waiting.getByRole("button", { name: "Confirm and send ticket" }).click();
+  await expect(page.getByRole("status")).toContainText(`Confirmed ONE-${suffix}`);
+
+  // Register a payment, with the only code already chosen
+  await page.getByRole("tab", { name: "Register a payment" }).click();
+  const register = page.getByRole("form", { name: "Register a payment" });
+  await expect(register.getByLabel("Merchant").locator("option")).toHaveText([`${one.code} · ${one.name}`]);
+  await expect(register.getByLabel("Ticket")).toBeDisabled();
+  await register.getByLabel("Event").selectOption({ index: 1 });
+  await register.getByLabel("Ticket").selectOption({ index: 1 });
+  await register.getByLabel("Buyer's phone").fill("79 444 555");
+  await register.getByLabel("Transaction ID").fill(`DESK-${suffix}`);
+  await register.getByLabel("Amount received (BIF)").fill("5000");
+  page.once("dialog", (d) => d.accept());
+  await register.getByRole("button", { name: "Record and send ticket" }).click();
+  await expect(page.getByRole("status")).toContainText("Recorded.");
+  await page.getByRole("tab", { name: "Done" }).click();
+  await expect(page.getByRole("row", { name: new RegExp(`DESK-${suffix}`) })).toContainText(one.code);
+
+  // Given the second code too, the agent now sees its payment and chooses between the two
+  await member.getByRole("button", { name: "Point of sale and codes" }).click();
+  await member.getByRole("checkbox", { name: new RegExp(two.code) }).check();
+  await member.getByRole("button", { name: "Save point of sale and codes" }).click();
+  await expect(member).toContainText(`${two.code} · ${two.name}`);
+  await page.reload();
+  await expect(waiting).toContainText(`TWO-${suffix}`);
+  await page.getByRole("tab", { name: "Register a payment" }).click();
+  await expect(register.getByLabel("Merchant").locator("option")).toHaveCount(3);
+
+  // The admin's payment list names the merchant
+  await boss.goto("/admin/payments");
+  await expect(boss.getByRole("row").filter({ hasText: two.code })).toContainText(two.name);
+
+  // A code with a payment still waiting cannot be deleted
+  await boss.goto("/admin/merchants");
+  boss.once("dialog", (d) => d.accept());
+  await boss.getByRole("button", { name: `Delete ${two.code}` }).click();
+  await expect(boss.getByRole("alert").filter({ hasText: "waiting" })).toBeVisible();
 });

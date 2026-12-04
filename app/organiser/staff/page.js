@@ -10,7 +10,7 @@ import Pager from "@/app/components/Pager";
 import { SearchField } from "@/app/components/ListTools";
 import usePage from "@/app/hooks/usePage";
 
-const EMPTY = { firstName: "", lastName: "", email: "", password: "", role: "staff", events: [], allEvents: false };
+const EMPTY = { firstName: "", lastName: "", email: "", password: "", role: "staff", events: [], allEvents: false, pointOfSale: "", merchants: [] };
 const NAME = { staff: "gate staff", agent: "agent" };
 const CANNOT = { staff: "cannot admit tickets", agent: "cannot confirm payments" };
 
@@ -46,9 +46,53 @@ function EventChecklist({ events, chosen, onChange, legend, all, onAll, scope })
   );
 }
 
+const merchantLabel = (m) => `${m.code} · ${m.name}`;
+
+/** Where an agent works, and which merchant codes they confirm. One point of sale; any number of codes. */
+function DeskFields({ id, desk, value, onChange }) {
+  const { merchants, places } = desk;
+  const toggle = (m) => onChange({ merchants: value.merchants.includes(m) ? value.merchants.filter((x) => x !== m) : [...value.merchants, m] });
+  if (!merchants.length || !places.length) {
+    return (
+      <p className="notice-warn">
+        An agent needs a point of sale and a merchant code. Add {!merchants.length && !places.length ? "them" : !places.length ? "a point of sale" : "a merchant"} on the <Link href="/admin/merchants" className="link">Merchants</Link> page first.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <div>
+        <label htmlFor={`${id}-place`} className="label">Point of sale</label>
+        <select id={`${id}-place`} className="input" value={value.pointOfSale} onChange={(e) => onChange({ pointOfSale: e.target.value })}>
+          <option value="">Choose a point of sale</option>
+          {places.map((p) => <option key={p._id} value={p._id}>{p.name} · {p.address}</option>)}
+        </select>
+      </div>
+      <fieldset className="space-y-2">
+        <legend className="label">Merchant codes they handle</legend>
+        <div className="grid gap-1.5 p-px sm:grid-cols-2 max-h-64 overflow-y-auto">
+          {merchants.map((m) => (
+            <label key={m._id} className="flex items-start gap-2 rounded-[var(--radius-control)] px-3 py-2 text-sm ring-1 ring-line cursor-pointer">
+              <input type="checkbox" className="mt-1 accent-brand" checked={value.merchants.includes(m._id)} onChange={() => toggle(m._id)} />
+              <span className="min-w-0">
+                <span className="block font-medium break-words">{m.code}</span>
+                <span className="block text-xs text-ink-soft break-words">{m.name}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
 /** One gate account or agent: who they are, their events, and what can be done about them. */
-function Member({ member, events, isAdmin, onChanged, onError }) {
+function Member({ member, events, desk, isAdmin, onChanged, onError }) {
   const [editing, setEditing] = useState(null); // { events, all } while being changed
+  const [desking, setDesking] = useState(null); // { pointOfSale, merchants } while being changed
+  const agent = member.role === "agent" && isAdmin;
+  const place = desk.places.find((p) => p._id === member.pointOfSale);
+  const codes = desk.merchants.filter((m) => member.merchants?.includes(m._id));
   const [busy, setBusy] = useState(false);
   const assigned = member.events || [];
   // An organiser's own staff can only work that organiser's events.
@@ -62,6 +106,7 @@ function Member({ member, events, isAdmin, onChanged, onError }) {
     try {
       await request();
       setEditing(null);
+      setDesking(null);
       await onChanged();
     } catch (err) {
       onError(`${err.message || err}`);
@@ -90,10 +135,26 @@ function Member({ member, events, isAdmin, onChanged, onError }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {editing === null && <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => setEditing({ events: assigned.filter((id) => open.some((e) => e._id === id)), all: Boolean(member.allEvents) })}>Choose events</button>}
+          {agent && desking === null && <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => setDesking({ pointOfSale: place?._id || "", merchants: codes.map((m) => m._id) })}>Point of sale and codes</button>}
           {isAdmin && <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => setStatus(active ? "deactivated" : "active")}>{active ? "Deactivate" : "Activate"}</button>}
           <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={remove}>Remove</button>
         </div>
       </div>
+      {agent && (desking === null ? (
+        <div className="space-y-1.5">
+          {place && <p className="text-ink-soft break-words">Works at <span className="font-medium text-ink">{place.name}</span>, {place.address}</p>}
+          {codes.length > 0 && <div className="flex flex-wrap gap-1.5">{codes.map((m) => <span key={m._id} className="chip-muted !whitespace-normal break-words">{merchantLabel(m)}</span>)}</div>}
+          {!codes.length ? <p className="notice-warn">No merchant code yet: cannot confirm payments.</p> : !place && <p className="notice-warn">No point of sale yet.</p>}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <DeskFields id={`desk-${member._id}`} desk={desk} value={desking} onChange={(change) => setDesking({ ...desking, ...change })} />
+          <div className="flex gap-2">
+            <button type="button" className="btn-primary btn-sm" disabled={busy || !desking.pointOfSale || !desking.merchants.length} onClick={() => run(() => api.put(`/users/staff/${member._id}/desk`, desking))}>Save point of sale and codes</button>
+            <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => setDesking(null)}>Cancel</button>
+          </div>
+        </div>
+      ))}
       {editing === null ? (
         member.allEvents ? (
           <div className="flex flex-wrap gap-1.5"><span className="chip-ok">{allLabel(scope).replace("All my events", "All their events")}</span></div>
@@ -146,6 +207,7 @@ export default function TeamPage() {
   const [user, setUser] = useState(null);
   const [members, setMembers] = useState(null);
   const [events, setEvents] = useState([]);
+  const [desk, setDesk] = useState({ merchants: [], places: [] }); // what agents can be given
   const [error, setError] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
@@ -154,8 +216,12 @@ export default function TeamPage() {
   const isAdmin = user?.role === "admin";
 
   function load() {
-    return Promise.all([api.get("/users/staff"), api.get("/events/mine")])
-      .then(([team, list]) => {
+    // Only admins have agents, so only they are asked for what agents can be given.
+    const admin = getSession()?.user?.role === "admin";
+    const read = (path) => (admin ? api.get(path) : []);
+    return Promise.all([api.get("/users/staff"), api.get("/events/mine"), read("/admin/merchants"), read("/admin/points-of-sale")])
+      .then(([team, list, merchants, places]) => {
+        setDesk({ merchants, places });
         setMembers(team);
         setEvents([...list].sort((a, b) => new Date(a.date) - new Date(b.date)));
       })
@@ -171,6 +237,10 @@ export default function TeamPage() {
     setError(null);
     if (!form.firstName || !form.email || form.password.length < 6) {
       setError("First name, email and a password of at least 6 characters are required.");
+      return;
+    }
+    if (isAdmin && form.role === "agent" && (!form.pointOfSale || !form.merchants.length)) {
+      setError("Choose the agent's point of sale and at least one merchant code.");
       return;
     }
     setSaving(true);
@@ -195,7 +265,7 @@ export default function TeamPage() {
         <h1 className="page-title">Team</h1>
         <p className="text-sm text-ink-soft">
           Gate staff admit tickets at <Link href="/scan" className="link">/scan</Link>.
-          {isAdmin && " Agents confirm merchant code payments."} Each person works only on the events you choose for them.
+          {isAdmin && " Agents confirm payments to their merchant codes."} Each person works only on the events you choose for them.
         </p>
       </div>
 
@@ -214,6 +284,11 @@ export default function TeamPage() {
           <div><label htmlFor="lastName" className="label">Last name</label><input id="lastName" className="input" value={form.lastName} onChange={set("lastName")} /></div>
           <div><label htmlFor="email" className="label">Email (their username)</label><input id="email" type="email" className="input" value={form.email} onChange={set("email")} /></div>
           <div><label htmlFor="password" className="label">Password</label><input id="password" type="text" className="input" value={form.password} onChange={set("password")} autoComplete="off" /></div>
+          {isAdmin && form.role === "agent" && (
+            <div className="sm:col-span-2">
+              <DeskFields id="new" desk={desk} value={form} onChange={(change) => setForm({ ...form, ...change })} />
+            </div>
+          )}
           <div className="sm:col-span-2">
             <EventChecklist events={events} chosen={form.events} onChange={(chosen) => setForm({ ...form, events: chosen })} all={form.allEvents} onAll={(all) => setForm({ ...form, allEvents: all })} scope={isAdmin ? undefined : "own"} legend="Events they work on" />
           </div>
@@ -227,13 +302,14 @@ export default function TeamPage() {
           {!members && !error && <Loader />}
           {members && members.length >= TOOLS_FROM && (
             <div className="flex flex-wrap gap-3 items-end">
-              <SearchField id="team-search" value={text} onChange={setText} placeholder="Name or email" />
+              <SearchField id="team-search" value={text} onChange={setText} placeholder={isAdmin ? "Name, email, point of sale or code" : "Name or email"} />
             </div>
           )}
           {members && groups.map(([title, role]) => {
             const all = members.filter((m) => m.role === role);
-            const group = needle ? all.filter((m) => [m.firstName, m.lastName, m.email, m.organiserName].filter(Boolean).join(" ").toLowerCase().includes(needle)) : all;
-            return <Group key={role} title={title} role={role} group={group} everyone={all.length} needle={needle} events={events} isAdmin={isAdmin} onChanged={load} onError={setError} />;
+            const deskWords = (m) => [desk.places.find((p) => p._id === m.pointOfSale)?.name, ...desk.merchants.filter((x) => m.merchants?.includes(x._id)).map(merchantLabel)];
+            const group = needle ? all.filter((m) => [m.firstName, m.lastName, m.email, m.organiserName, ...deskWords(m)].filter(Boolean).join(" ").toLowerCase().includes(needle)) : all;
+            return <Group key={role} title={title} role={role} group={group} everyone={all.length} needle={needle} events={events} desk={desk} isAdmin={isAdmin} onChanged={load} onError={setError} />;
           })}
         </div>
       </div>

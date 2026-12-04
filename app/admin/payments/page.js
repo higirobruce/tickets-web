@@ -139,7 +139,7 @@ export default function Payments() {
       <div role="search" className="card flex flex-wrap items-end gap-3 px-[18px] py-4">
         <div className="flex-[2] basis-64">
           <label htmlFor="payment-search" className="label">Search</label>
-          <input id="payment-search" type="search" className="input" autoComplete="off" placeholder="Reference, transaction ID, phone or buyer" value={list.text} onChange={(e) => list.setText(e.target.value)} />
+          <input id="payment-search" type="search" className="input" autoComplete="off" placeholder="Reference, transaction ID, merchant, phone or buyer" value={list.text} onChange={(e) => list.setText(e.target.value)} />
         </div>
         <Select id="status" label="Status" value={status} onChange={change(setStatus)} options={[["", "All"], ...FILTERS.map((s) => [s, STATUS[s].label])]} />
         <Select id="provider" label="Provider" value={provider} onChange={change(setProvider)} options={[["", "All"], ...providers.map((p) => [p.id, p.id])]} />
@@ -206,7 +206,10 @@ export default function Payments() {
                         {p.transactionId && <div className="text-xs font-normal text-muted nowrap">ID {p.transactionId}</div>}
                       </td>
                       <td className="min-w-40">{[p.eventTitle, p.packageTitle].filter(Boolean).join(" · ") || "—"}</td>
-                      <td className="text-ink-soft">{p.provider}</td>
+                      <td className="text-ink-soft">
+                        {p.provider}
+                        {p.merchant && <div className="text-xs max-w-40 break-words">{p.merchant.code} · {p.merchant.name}</div>}
+                      </td>
                       <td>
                         <span className={shown.chip}>{shown.label}</span>
                         {p.issueError && <div className="mt-1 max-w-52 text-xs text-bad">{p.issueError}</div>}

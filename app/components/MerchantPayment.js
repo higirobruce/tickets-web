@@ -32,7 +32,7 @@ function keepSubmission(eventId, submission) {
 }
 
 /**
- * Paying to the merchant code: the steps, then the buyer's phone and transaction ID. `onSubmitted`
+ * Paying to a merchant code: which code, the steps, then the buyer's phone and transaction ID. `onSubmitted`
  * receives what was sent, to show it waiting for an agent.
  */
 export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
@@ -42,7 +42,11 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
   const [email, setEmail] = useState("");
   const [state, setState] = useState({ busy: false, error: null });
   const amount = `${(pkg.price * quantity).toLocaleString()} ${pkg.currency || "BIF"}`;
-  const { code, steps } = provider.instructions;
+  const { steps } = provider.instructions;
+  const merchants = provider.merchants || [];
+  const [merchantId, setMerchantId] = useState("");
+  // With one code there is nothing to choose.
+  const merchant = merchants.length === 1 ? merchants[0] : merchants.find((x) => x._id === merchantId);
   const rule = provider.phone;
   const digits = localNumber(phone, rule.countryCode);
   const ticketPhone = useTicketPhone(rule);
@@ -50,6 +54,7 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
   async function submit(e) {
     e.preventDefault();
     const fail = (error) => setState({ busy: false, error });
+    if (!merchant) return fail("Choose the merchant code you paid.");
     if (!new RegExp(rule.pattern).test(digits)) return fail(rule.hint);
     const elsewhere = ticketPhone.problem();
     if (elsewhere) return fail(elsewhere);
@@ -62,6 +67,7 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider: provider.id,
+          merchantId: merchant._id,
           eventId: event._id,
           packageId: pkg._id,
           quantity,
@@ -74,7 +80,7 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
       });
       if (res.status !== 202) return fail(await readError(res, "Could not send your payment details"));
       const body = await res.json();
-      const submission = { refId: body.refId, transactionId: transactionId.replace(/\s/g, "").toUpperCase(), phone: ticketPhone.digits ? `+${ticketPhone.code} ${ticketPhone.digits}` : `+${rule.countryCode} ${digits}`, summary: `${quantity} × ${pkg.title} · ${amount}` };
+      const submission = { refId: body.refId, transactionId: transactionId.replace(/\s/g, "").toUpperCase(), phone: ticketPhone.digits ? `+${ticketPhone.code} ${ticketPhone.digits}` : `+${rule.countryCode} ${digits}`, summary: `${quantity} × ${pkg.title} · ${amount}, to merchant code ${merchant.code} (${merchant.name})` };
       keepSubmission(event._id, submission);
       onSubmitted(submission);
     } catch {
@@ -85,13 +91,31 @@ export function MerchantForm({ event, pkg, quantity, provider, onSubmitted }) {
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="rounded-[var(--radius-control)] bg-brand-soft p-4 space-y-3">
-        <div>
-          <div className="text-xs text-ink-soft">TikMoney merchant code</div>
-          <div className="font-display font-semibold text-3xl tabular-nums break-all select-all">{code}</div>
-        </div>
+        {merchants.length > 1 ? (
+          <fieldset className="space-y-2">
+            <legend className="text-xs text-ink-soft mb-2">Choose the TikMoney merchant code you pay</legend>
+            <div className="grid gap-2 p-px max-h-64 overflow-y-auto">
+              {merchants.map((x) => (
+                <label key={x._id} className="flex items-center gap-3 rounded-[var(--radius-control)] bg-surface px-3 py-2 ring-1 ring-line cursor-pointer has-[:checked]:ring-2 has-[:checked]:ring-brand">
+                  <input type="radio" name="merchant" className="accent-brand" checked={merchant?._id === x._id} onChange={() => setMerchantId(x._id)} />
+                  <span className="min-w-0">
+                    <span className="block font-display font-semibold text-xl tabular-nums break-all">{x.code}</span>
+                    <span className="block text-xs text-ink-soft break-words">{x.name}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : (
+          <div>
+            <div className="text-xs text-ink-soft">TikMoney merchant code</div>
+            <div className="font-display font-semibold text-3xl tabular-nums break-all select-all">{merchant?.code}</div>
+            <div className="text-xs text-ink-soft break-words">{merchant?.name}</div>
+          </div>
+        )}
         <ol className="list-decimal pl-5 space-y-1 text-sm marker:font-semibold">
           {steps.map((step) => (
-            <li key={step}>{step.replaceAll("{code}", code).replaceAll("{amount}", amount)}</li>
+            <li key={step}>{step.replaceAll("{code}", merchant?.code || "chosen above").replaceAll("{amount}", amount)}</li>
           ))}
         </ol>
       </div>
