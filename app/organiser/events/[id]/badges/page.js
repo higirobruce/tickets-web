@@ -46,7 +46,8 @@ export default function BadgesPage() {
     reload();
     loadSetup();
   };
-  const toggle = (name) => setPanel((p) => (p === name ? null : name));
+  const open = (name) => { setNotice(null); setPanel(name); };
+  const close = () => setPanel(null);
 
   async function pdf() {
     setMaking(true);
@@ -83,18 +84,18 @@ export default function BadgesPage() {
           <p className="text-sm text-ink-soft">Badges for the people who work this event. Each has a staff ID and a QR code that the gate scans.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={panel === "add" ? "btn-primary btn-sm" : "btn-secondary btn-sm"} aria-expanded={panel === "add"} onClick={() => toggle("add")}>Add person</button>
-          <button type="button" className={panel === "import" ? "btn-primary btn-sm" : "btn-secondary btn-sm"} aria-expanded={panel === "import"} onClick={() => toggle("import")}>Import CSV</button>
-          <button type="button" className={panel === "zones" ? "btn-primary btn-sm" : "btn-ghost btn-sm"} aria-expanded={panel === "zones"} onClick={() => toggle("zones")}>Roles and zones</button>
+          <button type="button" className="btn-primary btn-sm" onClick={() => open("add")}>Add person</button>
+          <button type="button" className="btn-secondary btn-sm" onClick={() => open("import")}>Import CSV</button>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => open("zones")}>Roles and zones</button>
         </div>
       </div>
 
       {notice && <div role="status" className="notice-ok">{notice}</div>}
       {error && <div role="alert" className="notice-bad">{error}</div>}
 
-      {panel === "add" && <AddForm event={id} roles={setup.roles} onAdded={(m) => changed(m)} />}
-      {panel === "import" && <ImportPanel event={id} onImported={(m) => { changed(m); setPanel(null); }} />}
-      {panel === "zones" && <ZonesPanel event={id} setup={setup} onSaved={(s) => { setSetup(s); setNotice("Zones saved."); }} />}
+      {panel === "add" && <AddForm event={id} roles={setup.roles} onAdded={changed} onClose={close} />}
+      {panel === "import" && <ImportPanel event={id} onImported={(m) => { changed(m); close(); }} onClose={close} />}
+      {panel === "zones" && <ZonesPanel event={id} setup={setup} onSaved={(s) => { setSetup(s); setNotice("Zones saved."); close(); }} onClose={close} />}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Badges by role">
         <button type="button" className={role === "" ? "btn-primary btn-sm" : "btn-ghost btn-sm"} onClick={() => { setRole(""); controls.first(); }}>All {total}</button>
@@ -120,13 +121,13 @@ export default function BadgesPage() {
             {controls.search || role || status ? (
               <>No badge matches. <button type="button" className="link" onClick={() => { controls.clear(); setRole(""); setStatus(""); }}>Show all</button></>
             ) : (
-              <>No badges yet. <button type="button" className="link" onClick={() => setPanel("add")}>Add a person</button> or <button type="button" className="link" onClick={() => setPanel("import")}>import a CSV</button>.</>
+              <>No badges yet. <button type="button" className="link" onClick={() => open("add")}>Add a person</button> or <button type="button" className="link" onClick={() => open("import")}>import a CSV</button>.</>
             )}
           </div>
         )}
         {data && data.total > 0 && (
           <>
-            <BadgeTable event={id} info={setup} badges={data.badges} loading={loading} onChanged={changed} onError={setError} />
+            <BadgeTable event={id} info={setup} badges={data.badges} loading={loading} onChanged={changed} />
             <Pager {...placeOf(data, data.badges.length)} onPage={controls.setPage} />
           </>
         )}

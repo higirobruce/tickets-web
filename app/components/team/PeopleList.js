@@ -1,26 +1,11 @@
 "use client";
-import { ChevronRightIcon } from "@heroicons/react/24/outline";
+import RowList from "@/app/components/RowList";
 import { isOver } from "@/app/lib/events";
 import Avatar from "./Avatar";
 import { allLabel, merchantLabel, ROLES } from "./access";
 
 const CODES_SHOWN = 3;
 const EVENTS_SHOWN = 2;
-
-/** Columns on a wide screen; below that each person is a block with the same parts labelled. */
-const COLUMNS = {
-  staff: "lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_1.5rem]",
-  agent: "lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.05fr)_minmax(0,0.9fr)_minmax(0,1.15fr)_1.5rem]",
-};
-
-function Part({ label, children }) {
-  return (
-    <div className="min-w-0">
-      <div className="mb-1 text-xs text-muted lg:sr-only">{label}</div>
-      {children}
-    </div>
-  );
-}
 
 function Events({ member, events, isAdmin }) {
   if (member.allEvents) {
@@ -40,66 +25,62 @@ function Events({ member, events, isAdmin }) {
   );
 }
 
-function Person({ member, events, desk, isAdmin, onOpen }) {
-  const role = isAdmin ? member.role : "staff";
-  const name = [member.firstName, member.lastName].filter(Boolean).join(" ") || member.email;
-  const place = desk.places.find((p) => p._id === member.pointOfSale);
-  const codes = desk.merchants.filter((m) => member.merchants?.includes(m._id));
-  return (
-    <article aria-label={member.email} className={`relative grid gap-x-5 gap-y-3 px-4 py-4 text-sm hover:bg-head sm:px-5 lg:items-center ${role === "agent" ? "sm:grid-cols-3" : ""} ${COLUMNS[role]}`}>
-      <div className={`flex min-w-0 items-center gap-3 pr-7 lg:pr-0 ${role === "agent" ? "sm:col-span-3 lg:col-span-1" : ""}`}>
-        <Avatar member={member} />
-        <div className="min-w-0">
-          {/* The button stretches over the whole row, so any part of it opens the person. */}
-          <button type="button" aria-label={`Manage ${name}`} onClick={() => onOpen(member)} className="block max-w-full truncate text-left font-semibold cursor-pointer after:absolute after:inset-0">{name}</button>
-          <div className="truncate text-xs text-muted" title={member.email}>{member.email}</div>
-          {member.organiserName && <div className="truncate text-xs text-muted">Works for {member.organiserName}</div>}
-          {member.status === "deactivated" && <span className="chip-bad mt-1">Deactivated</span>}
-        </div>
-      </div>
-      {role === "agent" && (
-        <>
-          <Part label="Point of sale">
-            {place ? (
-              <>
-                <div className="truncate font-medium" title={place.name}>{place.name}</div>
-                <div className="truncate text-xs text-muted" title={place.address}>{place.address}</div>
-              </>
-            ) : (
-              <span className="chip-warn">No point of sale</span>
-            )}
-          </Part>
-          <Part label="Merchant codes">
-            {codes.length ? (
-              <div className="flex flex-wrap gap-1.5">
-                {codes.slice(0, CODES_SHOWN).map((m) => <span key={m._id} className="chip-muted tabular-nums" title={merchantLabel(m)}>{m.code}</span>)}
-                {codes.length > CODES_SHOWN && <span className="text-xs text-muted">+{codes.length - CODES_SHOWN}</span>}
-              </div>
-            ) : (
-              <span className="chip-warn !whitespace-normal">No code: cannot confirm payments</span>
-            )}
-          </Part>
-        </>
-      )}
-      <Part label="Events">
-        <Events member={member} events={events} isAdmin={isAdmin} />
-      </Part>
-      <ChevronRightIcon aria-hidden="true" className="absolute right-4 top-6 size-5 text-muted lg:static" />
-    </article>
-  );
-}
+const nameOf = (member) => [member.firstName, member.lastName].filter(Boolean).join(" ") || member.email;
 
 /** The people of one kind, each opening on a click. */
-export default function PeopleList({ role, people, ...rest }) {
-  const heads = role === "agent" ? ["Person", "Point of sale", "Merchant codes", "Events"] : ["Person", "Events"];
+export default function PeopleList({ role, people, events, desk, isAdmin, onOpen }) {
+  const agent = role === "agent" && isAdmin;
+  const placeColumn = {
+    head: "Point of sale",
+    cell: (m) => {
+      const place = desk.places.find((p) => p._id === m.pointOfSale);
+      return place ? (
+        <>
+          <div className="truncate font-medium" title={place.name}>{place.name}</div>
+          <div className="truncate text-xs text-muted" title={place.address}>{place.address}</div>
+        </>
+      ) : (
+        <span className="chip-warn">No point of sale</span>
+      );
+    },
+  };
+  const codeColumn = {
+    head: "Merchant codes",
+    cell: (m) => {
+      const codes = desk.merchants.filter((x) => m.merchants?.includes(x._id));
+      return codes.length ? (
+        <div className="flex flex-wrap gap-1.5">
+          {codes.slice(0, CODES_SHOWN).map((x) => <span key={x._id} className="chip-muted tabular-nums" title={merchantLabel(x)}>{x.code}</span>)}
+          {codes.length > CODES_SHOWN && <span className="text-xs text-muted">+{codes.length - CODES_SHOWN}</span>}
+        </div>
+      ) : (
+        <span className="chip-warn !whitespace-normal">No code: cannot confirm payments</span>
+      );
+    },
+  };
+  const eventColumn = { head: "Events", cell: (m) => <Events member={m} events={events} isAdmin={isAdmin} /> };
+
   return (
-    <div className="card overflow-hidden">
-      <div aria-hidden="true" className={`hidden gap-x-5 border-b border-hair bg-head px-5 py-3 text-xs font-medium text-muted lg:grid ${COLUMNS[role]}`}>
-        {heads.map((h) => <span key={h}>{h}</span>)}
-      </div>
-      <div className="divide-y divide-hair">
-        {people.map((m) => <Person key={m._id} member={m} {...rest} />)}
-      </div>
-    </div>
+    <RowList
+      rows={people}
+      nameOf={(m) => m.email}
+      openLabel={(m) => `Manage ${nameOf(m)}`}
+      onOpen={onOpen}
+      grid={agent ? "lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.05fr)_minmax(0,0.9fr)_minmax(0,1.15fr)_1.5rem]" : "lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_1.5rem]"}
+      stack={agent ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1"}
+      lead={{
+        head: "Person",
+        media: (m) => <Avatar member={m} />,
+        title: nameOf,
+        under: (m) => (
+          <>
+            <div className="truncate text-xs text-muted" title={m.email}>{m.email}</div>
+            {m.organiserName && <div className="truncate text-xs text-muted">Works for {m.organiserName}</div>}
+            {m.status === "deactivated" && <span className="chip-bad mt-1">Deactivated</span>}
+          </>
+        ),
+      }}
+      columns={agent ? [placeColumn, codeColumn, eventColumn] : [eventColumn]}
+    />
   );
 }

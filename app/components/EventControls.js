@@ -5,6 +5,7 @@ import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { api } from "@/app/lib/api";
 import { EVENT_STATES, endOf, eventState, managePath } from "@/app/lib/events";
 import { eventTime, formatDateTime } from "@/app/lib/format";
+import { useConfirm } from "./Confirm";
 
 const EXPLAIN = {
   upcoming: "Tickets are on sale until the event ends.",
@@ -16,14 +17,15 @@ const EXPLAIN = {
 
 /**
  * The things only a person can say about an event: that it is postponed or cancelled, and taking that
- * back. Each is confirmed first. Its state otherwise follows its dates.
+ * back. Each is confirmed first (render `dialog`). Its state otherwise follows its dates.
  */
 export function useEventActions(event, onChanged) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [ask, dialog] = useConfirm();
 
   async function act(action, question) {
-    if (!window.confirm(question)) return;
+    if ((await ask(question)) === null) return;
     setBusy(true);
     setError(null);
     try {
@@ -39,9 +41,10 @@ export function useEventActions(event, onChanged) {
   return {
     busy,
     error,
-    postpone: () => act("postpone", `Postpone ${event.title}? Ticket sales stop until you save a new start date. Tickets already sold stay valid. Buyers are not told automatically.`),
-    cancel: () => act("cancel", `Cancel ${event.title}? Ticket sales stop and the event shows as cancelled. Buyers are not told or refunded automatically.`),
-    resume: () => act("resume", `Put ${event.title} back on? Ticket sales open again.`),
+    dialog,
+    postpone: () => act("postpone", { title: `Postpone ${event.title}?`, text: "Ticket sales stop until you save a new start date. Tickets already sold stay valid. Buyers are not told automatically.", action: "Postpone event", back: "Keep the date" }),
+    cancel: () => act("cancel", { title: `Cancel ${event.title}?`, text: "Ticket sales stop and the event shows as cancelled. Buyers are not told or refunded automatically.", action: "Cancel event", back: "Keep event", danger: true }),
+    resume: () => act("resume", { title: `Put ${event.title} back on?`, text: "Ticket sales open again.", action: "Put it back on" }),
   };
 }
 

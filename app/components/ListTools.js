@@ -14,7 +14,7 @@ export function SearchField({ id, value, onChange, placeholder = "Search" }) {
 /** A labelled drop-down for narrowing a list. `options` is [value, label] pairs. */
 export function FilterField({ id, label, value, onChange, options, width = "!w-40" }) {
   return (
-    <div>
+    <div className="min-w-0 max-w-full">
       <label htmlFor={id} className="label">{label}</label>
       <select id={id} className={`input ${width} py-1.5`} value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}

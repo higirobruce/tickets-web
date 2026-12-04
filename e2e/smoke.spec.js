@@ -158,10 +158,11 @@ test("a new organiser waits for activation, creates an event, and loses access w
   await desk.getByRole("button", { name: "Sign in" }).click();
   await expect(desk.getByRole("button", { name: /^Account:/ })).toBeVisible();
   await desk.goto("/admin/platform");
-  desk.on("dialog", (dialog) => dialog.accept());
-  const row = desk.getByRole("row").filter({ hasText: `ui-${suffix}@example.com` });
+  const row = desk.getByRole("article", { name: `ui-${suffix}@example.com` });
   await expect(row.getByText("Pending", { exact: true })).toBeVisible();
-  await row.getByRole("button", { name: /^Activate / }).click();
+  const approvals = desk.getByRole("region", { name: "Waiting for approval" });
+  await approvals.getByRole("button", { name: `Approve ui-${suffix}@example.com` }).click();
+  await desk.getByRole("button", { name: "Activate account" }).click();
   await expect(row.getByText("Active", { exact: true })).toBeVisible();
 
   await signIn(page);
@@ -202,7 +203,12 @@ test("a new organiser waits for activation, creates an event, and loses access w
 
   // Reactivated: everything is back
   await desk.reload();
-  await row.getByRole("button", { name: /^Activate / }).click();
+  await row.getByRole("button", { name: "Manage UI Org" }).click();
+  const organiserPanel = desk.getByRole("dialog", { name: "UI Org" });
+  await organiserPanel.getByRole("button", { name: "Activate" }).click();
+  await desk.getByRole("button", { name: "Activate account" }).click();
+  await expect(organiserPanel.getByText("Active", { exact: true })).toBeVisible();
+  await organiserPanel.getByRole("button", { name: "Close" }).click();
   await expect(row.getByText("Active", { exact: true })).toBeVisible();
   await signIn(page);
   await expect(page.getByText(`UI Event ${suffix}`).first()).toBeVisible();
@@ -394,12 +400,13 @@ test("an event's sections, its More menu and a duplicate; the admin's payments",
   await expect(page.getByRole("group", { name: "Complimentary", exact: true }).getByText("1", { exact: true })).toBeVisible();
 
   // More: postpone, take it back
-  page.on("dialog", (dialog) => dialog.accept());
   const status = page.getByRole("region", { name: "Event status" });
   await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("button", { name: "Postpone event" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Postpone event" }).click();
   await expect(status.getByText("Postponed", { exact: true })).toBeVisible();
   await status.getByRole("button", { name: "Undo postponement" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Put it back on" }).click();
   await expect(status.getByText("Upcoming", { exact: true })).toBeVisible();
 
   // More: duplicate. The form is filled but for the dates, and nothing exists until it is published.
@@ -475,15 +482,15 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
     await boss.getByRole("button", { name: "Add merchant" }).click();
     await dialog.getByLabel("Merchant code").fill(merchant.code);
     await dialog.getByLabel("Merchant name").fill(merchant.name);
-    await dialog.getByRole("button", { name: "Save" }).click();
+    await dialog.getByRole("button", { name: "Add merchant" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(boss.getByRole("row", { name: new RegExp(merchant.code) })).toBeVisible();
+    await expect(boss.getByRole("article", { name: merchant.code })).toContainText(merchant.name);
   }
   await boss.getByRole("button", { name: "Add point of sale" }).click();
   await dialog.getByLabel("Point of sale name").fill(place.name);
   await dialog.getByLabel("Address").fill(place.address);
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(boss.getByRole("row", { name: new RegExp(place.name) })).toBeVisible();
+  await dialog.getByRole("button", { name: "Add point of sale" }).click();
+  await expect(boss.getByRole("article", { name: place.name })).toContainText(place.address);
 
   // An agent is added a step at a time: account, point of sale and codes, then events
   await boss.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Team" }).click();
@@ -550,8 +557,8 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
   await register.getByLabel("Buyer's phone").fill("79 444 555");
   await register.getByLabel("Transaction ID").fill(`DESK-${suffix}`);
   await register.getByLabel("Amount received (BIF)").fill("5000");
-  page.once("dialog", (d) => d.accept());
   await register.getByRole("button", { name: "Record and send ticket" }).click();
+  await page.getByRole("button", { name: "Yes, send the ticket" }).click();
   await expect(page.getByRole("status")).toContainText("Recorded.");
   await page.getByRole("tab", { name: "Done" }).click();
   await expect(page.getByRole("row", { name: new RegExp(`DESK-${suffix}`) })).toContainText(one.code);
@@ -581,9 +588,12 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
 
   // A code with a payment still waiting cannot be deleted
   await boss.goto("/admin/merchants");
-  boss.once("dialog", (d) => d.accept());
-  await boss.getByRole("button", { name: `Delete ${two.code}` }).click();
-  await expect(boss.getByRole("alert").filter({ hasText: "waiting" })).toBeVisible();
+  await boss.getByRole("button", { name: `Manage ${two.code}` }).click();
+  const record = boss.getByRole("dialog", { name: "Edit merchant" });
+  await expect(record.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await record.getByRole("button", { name: "Delete merchant" }).click();
+  await boss.getByRole("dialog", { name: `Delete ${two.code}?` }).getByRole("button", { name: "Delete merchant" }).click();
+  await expect(record.getByRole("alert").filter({ hasText: "waiting" })).toBeVisible();
 });
 
 test("a team member is deactivated and removed from their panel", async ({ page, request }) => {
@@ -625,5 +635,61 @@ test("a team member is deactivated and removed from their panel", async ({ page,
   await expect(page.getByRole("status")).toContainText("Removed Pia.");
   await expect(row).toHaveCount(0);
   // Both dialogs closed at once: the page scrolls again
+  await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe("");
+});
+
+test("a staff badge is added in a window, then changed, revoked and restored from its panel", async ({ page, request }) => {
+  const { event, organiser } = await seed(request);
+  await page.goto(`/organiser/events/${event.slug}/badges`);
+  await page.getByLabel("Your username").fill(organiser.email);
+  await page.getByLabel("Password").fill(organiser.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  await page.getByRole("button", { name: "Add person" }).click();
+  const add = page.getByRole("dialog", { name: "Add a person" });
+  await add.getByLabel("Full name").fill("Chris Badge");
+  await add.getByLabel("Role").selectOption({ index: 1 });
+  await add.getByRole("button", { name: "Add person" }).click();
+  // The window stays open for the next person, with the role kept
+  await expect(add.getByRole("status")).toContainText("Added Chris Badge");
+  await expect(add.getByLabel("Full name")).toHaveValue("");
+  await expect(add.getByLabel("Role")).not.toHaveValue("");
+  await add.getByRole("button", { name: "Done" }).click();
+
+  const row = page.getByRole("article", { name: "Chris Badge" });
+  await expect(row.getByText("Active", { exact: true })).toBeVisible();
+  const manage = () => row.getByRole("button", { name: "Manage Chris Badge" }).click();
+  const panel = page.getByRole("dialog", { name: "Chris Badge" });
+
+  await manage();
+  await expect(panel.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await panel.getByLabel("Photo of Chris Badge").setInputFiles({ name: "face.png", mimeType: "image/png", buffer: Buffer.from(TINY_PNG, "base64") });
+  await expect(panel.getByRole("button", { name: "Remove photo" })).toBeVisible();
+  await panel.getByLabel("Organisation").fill("Door Crew");
+  // Revoking would close the panel and lose what was typed, so it waits for a save
+  await expect(panel.getByRole("button", { name: "Revoke badge" })).toBeDisabled();
+  await panel.getByRole("button", { name: "Save changes" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(row).toContainText("Door Crew");
+
+  await manage();
+  const [file] = await Promise.all([page.waitForEvent("download"), panel.getByRole("button", { name: "Download this badge (PDF)" }).click()]);
+  expect(file.suggestedFilename()).toMatch(/\.pdf$/);
+  await panel.getByRole("button", { name: "Revoke badge" }).click();
+  const ask = page.getByRole("dialog", { name: "Revoke the badge of Chris Badge?" });
+  await ask.getByLabel("Why? (optional)").fill("Lost badge");
+  await ask.getByRole("button", { name: "Revoke badge" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(row.getByText("Revoked", { exact: true })).toBeVisible();
+
+  await manage();
+  await expect(panel).toContainText("Reason: Lost badge");
+  await panel.getByRole("button", { name: "Restore badge" }).click();
+  await expect(row.getByText("Active", { exact: true })).toBeVisible();
+
+  await manage();
+  await panel.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete badge" }).click();
+  await expect(page.getByText("No badges yet.")).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe("");
 });

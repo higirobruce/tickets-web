@@ -7,35 +7,58 @@ import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
 import Tile from "@/app/components/Tile";
 import Pager from "@/app/components/Pager";
-import EditOrganiser from "@/app/components/EditOrganiser";
+import RowList from "@/app/components/RowList";
+import OrganiserPanel from "@/app/components/OrganiserPanel";
+import { useConfirm } from "@/app/components/Confirm";
 import { FilterField, SearchField } from "@/app/components/ListTools";
 import usePage from "@/app/hooks/usePage";
 import { eventTime, formatDateTime } from "@/app/lib/format";
 import { eventPath, managePath, saleState } from "@/app/lib/events";
-
-const revenueText = (revenue) =>
-  revenue?.length ? revenue.map((r) => `${(r.amount ?? 0).toLocaleString()} ${r.currency}`).join(" · ") : "—";
-
-const STATUS = {
-  pending: { label: "Pending", chip: "chip-warn" },
-  active: { label: "Active", chip: "chip-ok" },
-  deactivated: { label: "Deactivated", chip: "chip-bad" },
-};
-const statusOf = (account) => (STATUS[account?.status] ? account.status : "active");
-
-/** What deactivating this organiser will do, said before it is done. */
-function deactivationWarning(account, name) {
-  const events = account.upcoming
-    ? ` Their ${account.upcoming === 1 ? "upcoming event goes" : `${account.upcoming} upcoming events go`} off sale and off the public site. Tickets already sold stay valid, but only platform admins and platform gate staff can scan them.`
-    : "";
-  return `Deactivate ${name}? They and their gate staff will be signed out and cannot log in.${events}`;
-}
+import { nameOf, revenueText, STATUS, statusOf } from "@/app/lib/organisers";
 
 const SHOW_STATUS = [["", "All organisers"], ["pending", "Waiting for approval"], ["active", "Active"], ["deactivated", "Deactivated"]];
-const TOOLS_FROM = 8; // below this many organisers, the table needs no search
+const TOOLS_FROM = 8; // below this many organisers, the list needs no search
+const RECENT = 5; // the rest are on the Events page
 
-/** The organisers table: search and filter once there are enough to need them, ten to a page. */
-function Organisers({ organisers, onStatus, onEdit }) {
+const joined = (o) => eventTime(o.createdAt).format("D MMM YYYY");
+const contact = (o) => [o.firstName, o.lastName].filter(Boolean).join(" ");
+
+/** People who signed up and cannot log in until someone says yes: first on the page, one button each. */
+function Approvals({ organisers, onApprove, onOpen }) {
+  const waiting = organisers.filter((o) => statusOf(o) === "pending");
+  if (!waiting.length) return null;
+  return (
+    <section aria-label="Waiting for approval" className="card overflow-hidden !ring-warn/30">
+      <h2 className="bg-warn-soft px-4 py-3 text-sm font-semibold text-warn sm:px-5">Waiting for approval ({waiting.length})</h2>
+      <ul className="divide-y divide-hair">
+        {waiting.map((o) => (
+          <li key={o._id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-sm sm:px-5">
+            <div className="min-w-0">
+              <div className="font-semibold break-words">{nameOf(o)}</div>
+              <div className="text-xs text-muted break-words">{[contact(o), o.email, `signed up ${joined(o)}`].filter(Boolean).join(" · ")}</div>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" className="btn-ghost btn-sm" aria-label={`Details of ${o.email}`} onClick={() => onOpen(o)}>Details</button>
+              <button type="button" className="btn-primary btn-sm" aria-label={`Approve ${o.email}`} onClick={() => onApprove(o)}>Approve</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const number = (value) => <span className="tabular-nums">{value}</span>;
+const COLUMNS = [
+  { head: "Status", cell: (o) => <span className={STATUS[statusOf(o)].chip}>{STATUS[statusOf(o)].label}</span> },
+  { head: "Events", cell: (o) => number(o.events) },
+  { head: "Paid tickets", cell: (o) => <>{number(o.paid ?? 0)}{o.complimentary > 0 && <div className="text-xs text-muted">+{o.complimentary} free</div>}</> },
+  { head: "Revenue", cell: (o) => number(revenueText(o.revenue)) },
+  { head: "Joined", cell: (o) => <span className="text-ink-soft">{joined(o)}</span> },
+];
+
+/** The organisers: search and filter once there are enough to need them, ten to a page, each opening on a click. */
+function Organisers({ organisers, onOpen }) {
   const [text, setText] = useState("");
   const [show, setShow] = useState("");
   const needle = text.trim().toLowerCase();
@@ -46,54 +69,39 @@ function Organisers({ organisers, onStatus, onEdit }) {
     [organisers, needle, show]
   );
   const page = usePage(found, 10, `${needle}|${show}`);
-  const tools = organisers.length >= TOOLS_FROM;
   return (
     <section aria-label="Organisers" className="space-y-3">
       <h2 className="section-title">Organisers</h2>
-      {tools && (
+      {organisers.length >= TOOLS_FROM && (
         <div className="flex flex-wrap gap-3 items-end">
           <SearchField id="organiser-search" value={text} onChange={setText} placeholder="Organisation, name or email" />
           <FilterField id="organiser-show" label="Show" value={show} onChange={setShow} options={SHOW_STATUS} width="!w-52" />
         </div>
       )}
-      <div className="card overflow-x-auto">
-        <table className="data-table">
-          <thead>
-            <tr><th>Organisation</th><th>Status</th><th>Contact</th><th className="num">Events</th><th className="num">Paid</th><th className="num">Free</th><th className="num">Revenue</th><th>Joined</th></tr>
-          </thead>
-          <tbody>
-            {page.rows.map((o) => (
-              <tr key={o._id}>
-                <td className="font-medium">{o.organisation || "—"}</td>
-                <td>
-                  <div className="flex flex-col items-start gap-2">
-                    <span className={STATUS[statusOf(o)].chip}>{STATUS[statusOf(o)].label}</span>
-                    <div className="flex gap-2">
-                      <button type="button" className="btn-ghost btn-sm" aria-label={`Edit ${o.email}`} onClick={() => onEdit(o)}>Edit</button>
-                      {statusOf(o) !== "active" && (
-                        <button type="button" className="btn-primary btn-sm" aria-label={`Activate ${o.email}`} onClick={() => onStatus(o, "active")}>Activate</button>
-                      )}
-                      {statusOf(o) !== "deactivated" && (
-                        <button type="button" className="btn-ghost btn-sm" aria-label={`Deactivate ${o.email}`} onClick={() => onStatus(o, "deactivated")}>Deactivate</button>
-                      )}
-                    </div>
-                  </div>
-                </td>
-                <td className="text-ink-soft">{o.firstName} {o.lastName}<br />{o.email}</td>
-                <td className="num">{o.events}</td>
-                <td className="num">{o.paid ?? 0}</td>
-                <td className="num">{o.complimentary ?? 0}</td>
-                <td className="num">{revenueText(o.revenue)}</td>
-                <td className="nowrap text-ink-soft">{eventTime(o.createdAt).format("D MMM YYYY")}</td>
-              </tr>
-            ))}
-            {organisers.length === 0 && <tr><td colSpan="8" className="!py-6 text-ink-soft">No organisers have signed up yet.</td></tr>}
-            {organisers.length > 0 && found.length === 0 && (
-              <tr><td colSpan="8" className="!py-6 text-ink-soft">No organiser matches. <button type="button" className="link" onClick={() => { setText(""); setShow(""); }}>Show all</button></td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      {organisers.length === 0 ? (
+        <div className="card p-6 text-sm text-ink-soft">No organisers have signed up yet.</div>
+      ) : found.length === 0 ? (
+        <div className="card p-6 text-sm text-ink-soft">No organiser matches. <button type="button" className="link cursor-pointer" onClick={() => { setText(""); setShow(""); }}>Show all</button></div>
+      ) : (
+        <RowList
+          rows={page.rows}
+          nameOf={(o) => o.email}
+          openLabel={(o) => `Manage ${nameOf(o)}`}
+          onOpen={onOpen}
+          grid="lg:grid-cols-[minmax(0,2fr)_7rem_4rem_6rem_minmax(0,1fr)_6.5rem_1.5rem]"
+          lead={{
+            head: "Organisation",
+            title: nameOf,
+            under: (o) => (
+              <>
+                <div className="truncate text-xs text-muted">{contact(o)}</div>
+                <div className="truncate text-xs text-muted" title={o.email}>{o.email}</div>
+              </>
+            ),
+          }}
+          columns={COLUMNS}
+        />
+      )}
       <Pager {...page} onPage={page.setPage} />
     </section>
   );
@@ -105,14 +113,17 @@ export default function Platform() {
   const [error, setError] = useState(null);
   const [user, setUser] = useState(null);
   const [onSale, setOnSale] = useState(null);
-  const [editing, setEditing] = useState(null); // the organiser whose details are being corrected
+  const [openId, setOpenId] = useState(null); // the organiser whose panel is open
+  const [notice, setNotice] = useState(null);
+  const [ask, asking] = useConfirm();
 
   function load() {
-    api.get("/admin/overview").then(setData).catch((err) => setError(`${err.message || err}`));
+    const overview = api.get("/admin/overview").then(setData).catch((err) => setError(`${err.message || err}`));
     // What the public can buy from right now; the rest of the page does not depend on it.
     api.get("/events", { auth: false })
       .then((events) => setOnSale(events.filter((e) => saleState(e) === "on-sale").length))
       .catch(() => setOnSale(null));
+    return overview;
   }
   useEffect(() => {
     setUser(getSession()?.user || null);
@@ -120,16 +131,22 @@ export default function Platform() {
   }, []);
 
   async function setStatus(account, status) {
-    const name = account.organisation || account.email;
-    const question = status === "active" ? `Activate ${name}? They will be able to log in.` : deactivationWarning(account, name);
-    if (!window.confirm(question)) return;
+    await api.put(`/admin/users/${account._id}/status`, { status });
+    await load();
+    setNotice(`${nameOf(account)} is ${status === "active" ? "active" : "deactivated"}.`);
+  }
+
+  async function approve(account) {
+    setNotice(null);
+    if ((await ask({ title: `Activate ${nameOf(account)}?`, text: "They will be able to log in.", action: "Activate account" })) === null) return;
     try {
-      await api.put(`/admin/users/${account._id}/status`, { status });
-      load();
+      await setStatus(account, "active");
     } catch (err) {
       setError(`${err.message || err}`);
     }
   }
+
+  const open = (account) => { setNotice(null); setOpenId(account._id); };
 
   if (user && user.role !== "admin") {
     return (
@@ -142,9 +159,12 @@ export default function Platform() {
   if (!data) return <main className="page py-10"><Loader /></main>;
 
   const { totals, organisers, recentEvents } = data;
+  const opened = organisers.find((o) => o._id === openId);
   return (
     <main className="page py-9 space-y-6">
       <h1 className="page-title">Overview</h1>
+      {notice && <div role="status" className="notice-ok">{notice}</div>}
+      <Approvals organisers={organisers} onApprove={approve} onOpen={open} />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Tile label="Organisers" value={totals.organisers} />
         <Tile label="Waiting for approval" value={totals.pending ?? 0} />
@@ -156,19 +176,31 @@ export default function Platform() {
           <Tile label="Revenue" value="0" />
         ) : (
           totals.revenue.map((r) => (
-            <Tile key={r.currency} label={`Revenue (${r.currency})`} value={(r.amount ?? 0).toLocaleString()} />
+            <Tile key={r.currency} className="col-span-2 sm:col-span-1" label={`Revenue (${r.currency})`} value={(r.amount ?? 0).toLocaleString()} />
           ))
         )}
-        <Tile label="Checked in" value={totals.consumed.toLocaleString()} />
+        <Tile className="col-span-2 sm:col-span-1" label="Checked in" value={totals.consumed.toLocaleString()} />
       </div>
 
-      <Organisers organisers={organisers} onStatus={setStatus} onEdit={setEditing} />
-      {editing && <EditOrganiser account={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      <Organisers organisers={organisers} onOpen={open} />
+      {opened && (
+        <OrganiserPanel
+          key={opened._id}
+          account={opened}
+          onClose={() => setOpenId(null)}
+          onStatus={setStatus}
+          onSaved={async (message) => { await load(); setOpenId(null); setNotice(message); }}
+        />
+      )}
+      {asking}
 
       <section className="space-y-3">
-        <h2 className="section-title">Recent events</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="section-title">Recent events</h2>
+          <Link href="/organiser" className="link text-sm">All events</Link>
+        </div>
         <div className="card divide-y divide-mist">
-          {recentEvents.map((e) => (
+          {recentEvents.slice(0, RECENT).map((e) => (
             <div key={e._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
               <div>
                 <Link href={managePath(e)} className="font-medium hover:text-brand">{e.title}</Link>

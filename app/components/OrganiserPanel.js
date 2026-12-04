@@ -1,0 +1,167 @@
+"use client";
+import { useState } from "react";
+import { api } from "@/app/lib/api";
+import Modal from "@/app/components/Modal";
+import PhoneField from "@/app/components/PhoneField";
+import { useConfirm } from "@/app/components/Confirm";
+import useCountries from "@/app/hooks/useCountries";
+import usePhoneInput from "@/app/hooks/usePhoneInput";
+import { eventTime } from "@/app/lib/format";
+import { deactivationWarning, nameOf, revenueText, STATUS, statusOf } from "@/app/lib/organisers";
+
+function Figure({ label, value }) {
+  return (
+    <div className="min-w-0 rounded-[var(--radius-control)] bg-head px-3 py-2.5 ring-1 ring-hair">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="font-semibold tabular-nums break-words">{value}</dd>
+    </div>
+  );
+}
+
+/**
+ * One organiser, beside the list: their figures, their details to correct, and whether they may log in.
+ * Passwords and roles are handled elsewhere.
+ */
+export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) {
+  const start = {
+    organisation: account.organisation || "",
+    firstName: account.firstName || "",
+    lastName: account.lastName || "",
+    email: account.email || "",
+  };
+  const [form, setForm] = useState(start);
+  const had = account.phoneNumber?.phone || "";
+  const hadCode = account.phoneNumber?.countryCode;
+  const known = useCountries();
+  // The number on the account keeps its country, even one this server cannot text.
+  const countries = had && hadCode && !known.includes(hadCode) ? [...known, hadCode] : known;
+  const phone = usePhoneInput(countries, hadCode || undefined, had);
+  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [ask, asking] = useConfirm();
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+
+  const phoneChanged = phone.value !== had || (Boolean(had) && phone.code !== hadCode);
+  const changed = phoneChanged || Object.keys(start).some((key) => form[key] !== start[key]);
+  const status = statusOf(account);
+  const name = nameOf(account);
+
+  async function save(e) {
+    e.preventDefault();
+    setError(null);
+    if (!form.organisation.trim() || !form.firstName.trim() || !form.email.trim()) {
+      return setError("Organisation, first name and email are required.");
+    }
+    const body = { ...form };
+    // The number is checked and sent only when it was changed, so an old one never blocks other corrections.
+    if (phoneChanged) {
+      const wrong = phone.problem();
+      if (wrong) return setError(wrong);
+      const number = phone.value.trim() ? phone.read() : null;
+      body.phoneNumber = number ? { countryCode: number.code, phone: number.local } : null;
+    }
+    setSaving(true);
+    try {
+      await api.put(`/admin/users/${account._id}/profile`, body);
+      await onSaved(`Saved changes for ${form.organisation.trim()}.`);
+    } catch (err) {
+      setError(`${err.message || err}`);
+      setSaving(false);
+    }
+  }
+
+  async function changeStatus(next) {
+    const question = next === "active"
+      ? { title: `Activate ${name}?`, text: "They will be able to log in.", action: "Activate account" }
+      : { title: `Deactivate ${name}?`, text: deactivationWarning(account), action: "Deactivate account", danger: true };
+    if ((await ask(question)) === null) return;
+    setError(null);
+    try {
+      await onStatus(account, next);
+    } catch (err) {
+      setError(`${err.message || err}`);
+    }
+  }
+
+  async function leave() {
+    if (changed && (await ask({ title: "Discard your changes?", text: `The changes to ${name} have not been saved.`, action: "Discard", back: "Keep editing", danger: true })) === null) return;
+    onClose();
+  }
+
+  return (
+    <>
+      <Modal
+        side
+        title={name}
+        subtitle={account.email}
+        onClose={leave}
+        footer={
+          <>
+            {error && <div role="alert" className="notice-bad w-full">{error}</div>}
+            <button type="button" className="btn-ghost" onClick={leave}>Cancel</button>
+            <button type="submit" form="organiser-details" className="btn-primary" disabled={saving || !changed}>{saving ? "Saving..." : "Save changes"}</button>
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={STATUS[status].chip}>{STATUS[status].label}</span>
+          <span className="text-xs text-muted">Joined {eventTime(account.createdAt).format("D MMM YYYY")}</span>
+        </div>
+        <dl className="grid grid-cols-3 gap-2 text-sm">
+          <Figure label="Events" value={account.events} />
+          <Figure label="Paid" value={account.paid ?? 0} />
+          <Figure label="Free" value={account.complimentary ?? 0} />
+          <div className="col-span-3"><Figure label="Revenue" value={revenueText(account.revenue)} /></div>
+        </dl>
+
+        <section aria-label="Details" className="space-y-3 border-b border-hair pb-6 pt-2">
+          <h3 className="font-semibold text-[15px]">Details</h3>
+          <form id="organiser-details" onSubmit={save} noValidate className="space-y-3">
+            <div>
+              <label htmlFor="o-organisation" className="label">Organisation or promoter name</label>
+              <input id="o-organisation" className="input" value={form.organisation} onChange={set("organisation")} maxLength={100} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="o-first" className="label">First name</label>
+                <input id="o-first" className="input" value={form.firstName} onChange={set("firstName")} maxLength={100} />
+              </div>
+              <div>
+                <label htmlFor="o-last" className="label">Last name</label>
+                <input id="o-last" className="input" value={form.lastName} onChange={set("lastName")} maxLength={100} />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="o-email" className="label">Email (their username)</label>
+              <input id="o-email" type="email" className="input" value={form.email} onChange={set("email")} autoComplete="off" />
+              {form.email.trim().toLowerCase() !== (account.email || "").toLowerCase() && (
+                <p role="status" className="notice-warn mt-2">They will log in with the new email from now on. Their password stays the same.</p>
+              )}
+            </div>
+            <div>
+              <label htmlFor="o-phone" className="label">Phone (optional)</label>
+              <PhoneField id="o-phone" phone={phone} />
+            </div>
+          </form>
+        </section>
+
+        <section aria-label="Account" className="space-y-3">
+          <h3 className="font-semibold text-[15px]">Account</h3>
+          {status !== "active" && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1 basis-52 text-xs text-muted">{status === "pending" ? "Waiting for approval: they cannot log in yet." : "They cannot log in, and their events are off sale."}</p>
+              <button type="button" className="btn-primary btn-sm" onClick={() => changeStatus("active")}>Activate</button>
+            </div>
+          )}
+          {status !== "deactivated" && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1 basis-52 text-xs text-muted">Signs them and their gate staff out, and takes their upcoming events off sale.</p>
+              <button type="button" className="btn-ghost btn-sm !text-bad !ring-bad/40 hover:!bg-bad-soft" onClick={() => changeStatus("deactivated")}>Deactivate</button>
+            </div>
+          )}
+        </section>
+      </Modal>
+      {asking}
+    </>
+  );
+}

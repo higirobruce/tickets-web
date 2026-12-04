@@ -3,6 +3,7 @@ import { useState } from "react";
 import { API_URL, api } from "@/app/lib/api";
 import { authHeaders, readError } from "@/app/lib/session";
 import PhoneField from "./PhoneField";
+import { useConfirm } from "./Confirm";
 import useCountries from "@/app/hooks/useCountries";
 import usePhoneInput from "@/app/hooks/usePhoneInput";
 import { ticketRef } from "@/app/lib/tickets";
@@ -65,10 +66,11 @@ export function ComplimentaryTickets({ event, onChanged }) {
 export function MessageHolders({ event }) {
   const [message, setMessage] = useState("");
   const [sendState, setSendState] = useState({ busy: false, error: null, done: null });
+  const [ask, asking] = useConfirm();
 
   async function broadcast(e) {
     e.preventDefault();
-    if (!window.confirm("Send this SMS to every phone that bought a ticket? It cannot be undone.")) return;
+    if ((await ask({ title: "Send this SMS to every ticket holder?", text: `Every phone that bought a ticket for ${event.title} gets it. It cannot be taken back.`, action: "Send SMS" })) === null) return;
     setSendState({ busy: true, error: null, done: null });
     try {
       const res = await api.post(`/events/${event._id}/broadcast`, { message });
@@ -88,6 +90,7 @@ export function MessageHolders({ event }) {
       {sendState.error && <div className="notice-bad">{sendState.error}</div>}
       {sendState.done && <div className="notice-ok">{sendState.done}</div>}
       <button type="submit" className="btn-secondary btn-sm" disabled={sendState.busy || !message.trim()}>{sendState.busy ? "Sending..." : "Send SMS"}</button>
+      {asking}
     </form>
   );
 }

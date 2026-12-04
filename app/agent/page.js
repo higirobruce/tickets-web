@@ -8,6 +8,7 @@ import Loader from "../components/Loader";
 import Breadcrumb from "../components/Breadcrumb";
 import Pager, { placeOf } from "../components/Pager";
 import { PerPage, SearchField } from "../components/ListTools";
+import { useConfirm } from "../components/Confirm";
 import useListControls from "../hooks/useListControls";
 import useServerList from "../hooks/useServerList";
 import { api } from "../lib/api";
@@ -30,6 +31,7 @@ const STATUS = {
 function Waiting({ payment, onDone }) {
   const [amount, setAmount] = useState("");
   const [state, setState] = useState({ busy: false, error: null });
+  const [ask, asking] = useConfirm();
 
   async function decide(action, body) {
     setState({ busy: true, error: null });
@@ -50,8 +52,10 @@ function Waiting({ payment, onDone }) {
     decide("approve", { amount: Number(amount) });
   }
 
-  const reject = () =>
-    window.confirm(`Reject transaction ${payment.transactionId}? No ticket is issued and the seats go back on sale.`) && decide("reject", {});
+  const reject = async () => {
+    const answer = await ask({ title: `Reject transaction ${payment.transactionId}?`, text: "No ticket is issued and the seats go back on sale. The buyer is told by SMS.", action: "Reject payment", back: "Keep it waiting", danger: true });
+    if (answer !== null) decide("reject", {});
+  };
   // Approved already, but the tickets did not come out: only finishing it is left.
   const stuck = Boolean(payment.issueError);
 
@@ -88,6 +92,7 @@ function Waiting({ payment, onDone }) {
         {!stuck && <button type="button" className="btn-ghost" disabled={state.busy} onClick={reject}>Reject</button>}
       </form>
       {state.error && <div role="alert" className="notice-bad">{state.error}</div>}
+      {asking}
     </article>
   );
 }
@@ -99,6 +104,7 @@ function Register({ merchants, isAdmin, onDone }) {
   const [events, setEvents] = useState(null);
   const [form, setForm] = useState(BLANK);
   const [state, setState] = useState({ busy: false, error: null });
+  const [ask, asking] = useConfirm();
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
   useEffect(() => {
@@ -135,7 +141,8 @@ function Register({ merchants, isAdmin, onDone }) {
     if (!isMobile(phone)) return fail(MOBILE_HINT);
     if (!form.transactionId.trim()) return fail("Enter the transaction ID from the merchant records.");
     if (Number(form.amount) !== due) return fail(`The amount received must be exactly ${money(due)}.`);
-    if (!window.confirm(`Have you seen ${money(due)} for transaction ${form.transactionId.trim()} in the merchant records? The ticket is sent at once.`)) return;
+    const seen = await ask({ title: "Have you seen this payment?", text: `${money(due)} for transaction ${form.transactionId.trim()} must be in the merchant records. The ticket is sent at once.`, action: "Yes, send the ticket", back: "Not yet" });
+    if (seen === null) return;
     setState({ busy: true, error: null });
     try {
       const res = await api.post("/agent/register", {
@@ -198,6 +205,7 @@ function Register({ merchants, isAdmin, onDone }) {
       </div>
       {state.error && <div role="alert" className="notice-bad sm:col-span-2">{state.error}</div>}
       <div className="sm:col-span-2"><button type="submit" className="btn-primary" disabled={state.busy}>{state.busy ? "Working..." : "Record and send ticket"}</button></div>
+      {asking}
     </form>
   );
 }

@@ -1,57 +1,52 @@
 "use client";
 import { useState } from "react";
-import AuthImage from "../AuthImage";
+import RowList from "../RowList";
 import { RoleChip } from "../BadgeCard";
 import { eventTime } from "../../lib/format";
-import { EditModal, MoreMenu, PreviewModal } from "./BadgeActions";
+import BadgeFace from "./BadgeFace";
+import BadgePanel from "./BadgePanel";
 
-const initials = (name) => name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+const COLUMNS = [
+  { head: "Role", cell: (b) => <RoleChip badge={b} /> },
+  { head: "Staff ID", cell: (b) => <span className="whitespace-nowrap tabular-nums">{b.staffId}</span> },
+  { head: "Status", cell: (b) => (b.status === "revoked" ? <span className="chip-bad" title={b.revokeReason || undefined}>Revoked</span> : <span className="chip-ok">Active</span>) },
+  { head: "Scanned", cell: (b) => <span className="tabular-nums text-ink-soft">{b.scans ? `${b.scans}× · ${eventTime(b.lastScan).format("D MMM, HH:mm")}` : "—"}</span> },
+];
 
-/** One page of badges, with what can be done to each. */
-export default function BadgeTable({ event, info, badges, loading, onChanged, onError }) {
-  const [preview, setPreview] = useState(null);
-  const [editing, setEditing] = useState(null);
+/** One page of badges, each opening on a click. */
+export default function BadgeTable({ event, info, badges, loading, onChanged }) {
+  const [opened, setOpened] = useState(null);
+  const [look, setLook] = useState(0); // bumped when a photo changes, to fetch it again
+  // The row as the list now has it; the one that was opened if a filter has since dropped it.
+  const current = opened && (badges.find((b) => b._id === opened._id) || opened);
   return (
     <>
-      <div className={`overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
-        <table className="data-table">
-          <thead>
-            <tr><th aria-label="Photo" /><th>Name</th><th>Role</th><th>Staff ID</th><th>Status</th><th>Scanned</th><th aria-label="Actions" /></tr>
-          </thead>
-          <tbody>
-            {badges.map((b) => (
-              <tr key={b._id} className={b.status === "revoked" ? "opacity-70" : ""}>
-                <td className="!py-1.5">
-                  <span className="grid size-10 place-items-center overflow-hidden rounded-full bg-mist text-xs font-semibold text-ink-soft">
-                    <AuthImage path={b.hasPhoto ? `/badges/${b._id}/photo?v=${b.reissuedAt || b.createdAt}-${b.hasPhoto}` : null} alt="" className="size-full object-cover" fallback={<span aria-hidden="true">{initials(b.fullName)}</span>} />
-                  </span>
-                </td>
-                <td className="min-w-40">
-                  <div className="font-medium">{b.fullName}</div>
-                  <div className="text-xs text-ink-soft">{b.organisation}</div>
-                </td>
-                <td><RoleChip badge={b} /></td>
-                <td className="nowrap tabular-nums">{b.staffId}</td>
-                <td>
-                  {b.status === "revoked"
-                    ? <span className="chip-bad" title={b.revokeReason || undefined}>Revoked</span>
-                    : <span className="chip-ok">Active</span>}
-                </td>
-                <td className="nowrap text-ink-soft tabular-nums">{b.scans ? `${b.scans}× · ${eventTime(b.lastScan).format("D MMM, HH:mm")}` : "—"}</td>
-                <td className="nowrap">
-                  <div className="flex items-center justify-end gap-2">
-                    <button type="button" className="btn-secondary btn-sm" aria-label={`Preview badge of ${b.fullName}`} onClick={() => setPreview(b)}>Preview</button>
-                    <button type="button" className="btn-ghost btn-sm" aria-label={`Edit ${b.fullName}`} onClick={() => setEditing(b)}>Edit</button>
-                    <MoreMenu event={event} badge={b} onChanged={onChanged} onError={onError} />
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className={`transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
+        <RowList
+          flush
+          rows={badges}
+          nameOf={(b) => b.fullName}
+          openLabel={(b) => `Manage ${b.fullName}`}
+          onOpen={setOpened}
+          dim={(b) => b.status === "revoked"}
+          grid="lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.15fr)_5.5rem_minmax(0,1fr)_1.5rem]"
+          stack="grid-cols-2 sm:grid-cols-4"
+          lead={{ head: "Name", media: (b) => <BadgeFace badge={b} look={look} />, title: (b) => b.fullName, under: (b) => <div className="truncate text-xs text-muted">{b.organisation}</div> }}
+          columns={COLUMNS}
+        />
       </div>
-      {preview && <PreviewModal event={event} badge={preview} info={info} onClose={() => setPreview(null)} />}
-      {editing && <EditModal event={event} badge={editing} setup={info} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); onChanged(m); }} />}
+      {current && (
+        <BadgePanel
+          key={current._id}
+          event={event}
+          badge={current}
+          info={info}
+          look={look}
+          onClose={() => setOpened(null)}
+          onPhoto={(message) => { setLook((n) => n + 1); onChanged(message); }}
+          onDone={(message) => { setOpened(null); onChanged(message); }}
+        />
+      )}
     </>
   );
 }

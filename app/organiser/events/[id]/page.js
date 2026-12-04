@@ -42,6 +42,7 @@ function Dashboard({ data, refreshedAt, load }) {
       )}
 
       <EventStatus event={event} actions={actions} refreshedAt={refreshedAt} onRefresh={load} />
+      {actions.dialog}
       <EventTabs base={managePath(event)} current={tab} />
 
       {tab === "overview" && <EventOverview event={event} totals={totals} byPackage={byPackage} />}
