@@ -1,5 +1,6 @@
 import Link from "next/link";
 import EventCard from "./components/EventCard";
+import EventSlider from "./components/EventSlider";
 import PosterImage from "./components/PosterImage";
 import Reveal from "./components/Reveal";
 import ScrollToHash from "./components/ScrollToHash";
@@ -12,7 +13,9 @@ export const dynamic = "force-dynamic";
 const stale = (event) => endOf(event) <= new Date();
 
 export default async function Home() {
-  const events = (await fetchPublic("/events")) || [];
+  const [list, selling] = await Promise.all([fetchPublic("/events"), fetchPublic("/selling")]);
+  const events = list || [];
+  const online = selling?.online !== false;
   const upcoming = events
     .filter((e) => !isOver(e))
     // A postponed event whose old date has passed waits at the end for its new one.
@@ -38,7 +41,7 @@ export default async function Home() {
               <span className="block text-2xl sm:text-3xl leading-snug text-brand">Sell tickets, collect payments, and check guests in, all in one place.</span>
             </h1>
             <p className="text-ink-soft max-w-prose">
-              Pick an event, choose a package and pay from your phone. Your ticket arrives by SMS and is checked at the gate in a second.
+              {online ? "Pick an event, choose a package and pay from your phone." : "Pick an event and buy your ticket from one of our agents."} Your ticket arrives by SMS and is checked at the gate in a second.
             </p>
             <div className="flex flex-wrap gap-3">
               <a href="#events" className="btn-primary btn-lg">Browse events</a>
@@ -72,14 +75,18 @@ export default async function Home() {
               <Link href="/signup" className="link">Sell your tickets here.</Link>
             </div>
           )}
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {upcoming.map((event, i) => (
-              // A row arrives one card after another.
-              <Reveal key={event._id} delay={(i % 3) * 140} className={`live-card grid ${saleState(event) === "on-sale" ? "hop" : ""}`}>
-                <EventCard event={event} />
-              </Reveal>
-            ))}
-          </div>
+          {upcoming.length > 0 && (
+            <Reveal>
+              <EventSlider label="Upcoming events">
+                {upcoming.map((event, i) => (
+                  // The posters of a row hop one after another.
+                  <div key={event._id} className={`live-card grid ${saleState(event) === "on-sale" ? "hop" : ""}`} style={{ "--delay": `${(i % 3) * 140}ms` }}>
+                    <EventCard event={event} />
+                  </div>
+                ))}
+              </EventSlider>
+            </Reveal>
+          )}
         </section>
 
         {past.length > 0 && (

@@ -4,7 +4,8 @@ import { useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { API_URL, api } from "@/app/lib/api";
 import PosterUpload from "./PosterUpload";
-import { endOf, managePath } from "@/app/lib/events";
+import { endOf, eventState, managePath } from "@/app/lib/events";
+import { useConfirm } from "./Confirm";
 import useProviders from "@/app/hooks/useProviders";
 import { eventTime, fromDateInput, toDateInput } from "@/app/lib/format";
 
@@ -28,6 +29,7 @@ function packagesOf(source, copy) {
 export default function EventForm({ event, copyOf }) {
   const router = useRouter();
   const source = event || copyOf;
+  const [first, setFirst] = useState(null); // the form as it was opened
   const [form, setForm] = useState({
     title: source?.title || "",
     artist: source?.artist || "",
@@ -45,10 +47,13 @@ export default function EventForm({ event, copyOf }) {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const { providers, loading: providersLoading, error: providersError } = useProviders();
-  // Only warn once we actually know the provider list.
+  const [ask, asking] = useConfirm();
+  if (first === null) setFirst(JSON.stringify(form));
+  // Only warn once we actually know the provider list. An empty one means online payment is switched off.
   const unpayable = (currency) =>
     !providersLoading &&
     !providersError &&
+    providers.length > 0 &&
     !providers.some((pr) => !pr.currencies?.length || pr.currencies.includes(currency));
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
@@ -61,7 +66,31 @@ export default function EventForm({ event, copyOf }) {
   const setPackage = (i, key, value) =>
     setForm({ ...form, packages: form.packages.map((p, idx) => (idx === i ? { ...p, [key]: value } : p)) });
 
-  function submit(e) {
+  /** What saving will do that the organiser should be sure of, or null when it is an ordinary change. */
+  function question() {
+    const name = form.title.trim();
+    const live = event && event.published !== false;
+    if (!live) {
+      return form.published ? { title: `Publish ${name}?`, text: "It appears on the public site and tickets go on sale.", action: "Publish event", back: "Keep editing" } : null;
+    }
+    if (!form.published) {
+      return { title: `Take ${name} off the public site?`, text: "It becomes a draft: nobody can see it or buy tickets until it is published again. Tickets already sold stay valid.", action: "Make it a draft", back: "Keep it public", danger: true };
+    }
+    const removed = event.packages.filter((p) => !form.packages.some((kept) => kept._id === p._id && kept.title.trim())).map((p) => p.title);
+    const moved = form.date !== toDateInput(event.date) || form.location.trim() !== event.location;
+    const text = [
+      moved && `Buyers are not told of a new date or venue automatically: send them a message from Messages.${eventState(event) === "postponed" ? " A postponed event goes back on sale." : ""}`,
+      removed.length && `${removed.join(", ")} will no longer be sold.`,
+    ].filter(Boolean);
+    return text.length ? { title: `Save these changes to ${name}?`, text: `${text.join(" ")} Tickets already sold stay valid.`, action: "Save changes", back: "Keep editing" } : null;
+  }
+
+  async function leave() {
+    if (JSON.stringify(form) !== first && (await ask({ title: "Discard your changes?", text: "What you have filled in has not been saved.", action: "Discard", back: "Keep editing", danger: true })) === null) return;
+    router.push(event ? managePath(event) : "/organiser");
+  }
+
+  async function submit(e) {
     e.preventDefault();
     setError(null);
     if (uploading) return;
@@ -108,6 +137,8 @@ export default function EventForm({ event, copyOf }) {
       // An admin copying an organiser's event keeps it theirs; the server ignores this from anyone else.
       ...(copyOf?.owner && { owner: copyOf.owner }),
     };
+    const asked = question();
+    if (asked && (await ask(asked)) === null) return;
     setSaving(true);
     const request = event ? api.put(`/events/${event._id}`, body) : api.post("/events", body);
     request
@@ -119,6 +150,7 @@ export default function EventForm({ event, copyOf }) {
   }
 
   return (
+    <>
     <form onSubmit={submit} className="card p-5 sm:p-8 space-y-6 max-w-4xl">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
@@ -219,10 +251,12 @@ export default function EventForm({ event, copyOf }) {
         <button type="submit" disabled={saving || uploading} className="btn-primary">
           {uploading ? "Uploading poster..." : saving ? "Saving..." : event ? "Save changes" : form.published ? "Publish event" : "Save draft"}
         </button>
-        <button type="button" className="btn-ghost" onClick={() => router.push(event ? managePath(event) : "/organiser")}>
+        <button type="button" className="btn-ghost" onClick={leave}>
           Cancel
         </button>
       </div>
     </form>
+    {asking}
+    </>
   );
 }

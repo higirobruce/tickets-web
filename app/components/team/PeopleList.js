@@ -75,6 +75,8 @@ export default function PeopleList({ role, people, events, desk, isAdmin, onOpen
         under: (m) => (
           <>
             <div className="truncate text-xs text-muted" title={m.email}>{m.email}</div>
+            {agent && m.phoneNumber?.phone && <div className="truncate text-xs text-muted tabular-nums">+{m.phoneNumber.countryCode} {m.phoneNumber.phone}</div>}
+            {agent && !m.phoneNumber?.phone && <span className="chip-warn mt-1 mr-1 !whitespace-normal">No phone number</span>}
             {m.organiserName && <div className="truncate text-xs text-muted">Works for {m.organiserName}</div>}
             {m.status === "deactivated" && <span className="chip-bad mt-1">Deactivated</span>}
           </>

@@ -34,11 +34,41 @@ function ProviderLogo({ id }) {
   return <Image {...LOGOS[id]} alt="" className="shrink-0 rounded-sm" />;
 }
 
+/** What the event sells and for how much, with nothing to choose: for when it is bought from agents. */
+function PriceList({ packages }) {
+  return (
+    <ul className="divide-y divide-hair rounded-[var(--radius-control)] ring-1 ring-line" aria-label="Ticket prices">
+      {packages.map((pkg) => (
+        <li key={pkg._id || pkg.title} className="flex items-center justify-between gap-3 px-4 py-3">
+          <span className="min-w-0 font-medium break-words">{pkg.title}</span>
+          <span className="flex items-center gap-2">
+            {pkg.soldOut && <span className="chip-muted">Sold out</span>}
+            {!pkg.soldOut && pkg.remaining > 0 && pkg.remaining <= 10 && <span className="chip-warn">{pkg.remaining} left</span>}
+            <span className="font-display font-semibold tabular-nums whitespace-nowrap">{pkg.price?.toLocaleString()} {pkg.currency || "BIF"}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Why nothing is on sale, when nothing is. */
+function SaleNotice({ state, online }) {
+  if (state === "past") return <div className="notice-warn">This event has ended. Tickets are no longer on sale.</div>;
+  if (state === "cancelled") return <div className="notice-bad">This event has been cancelled. Tickets are not on sale.</div>;
+  if (state === "sold-out") return <div className="notice-warn">All tickets for this event are sold out.</div>;
+  if (state === "no-tickets") return <p className="text-sm text-ink-soft">{online ? "Tickets for this event are not sold online." : "No tickets are on sale for this event."}</p>;
+  if (state === "postponed") return <div className="notice-warn">This event has been postponed. Tickets are not on sale until a new date is set.</div>;
+  return null;
+}
+
 /**
  * Buying on the event page, in two steps: choose a ticket and how many, press Pay, then choose how to
  * pay. Mobile money is taken here; a merchant code payment is made on the phone and confirmed by an agent.
+ * With `online` off there is no checkout, only the prices and the way to the agents; a payment sent
+ * before it was switched off is still followed to its end.
  */
-export default function PurchasePanel({ event }) {
+export default function PurchasePanel({ event, online = true }) {
   const packages = event.packages || [];
   const state = saleState(event);
   const closed = state === "past" || state === "cancelled" || state === "postponed"; // the backend refuses these
@@ -171,7 +201,7 @@ export default function PurchasePanel({ event }) {
   const logo = provider && LOGOS[provider.id];
   // A payment already under way, or finished, belongs to the second step whatever was on screen.
   const paying = Boolean(selected) && (step === "pay" && !closed || Boolean(pending) || Boolean(payment.status) || payment.busy || payment.unknownOutcome);
-  const noMethod = selected && !providersLoading && options.length === 0 && (
+  const noMethod = online && selected && !providersLoading && options.length === 0 && (
     providersError
       ? <div className="notice-bad">Online payment is temporarily unavailable. Please try again later.</div>
       : <div className="notice-warn">Online payment is not available for tickets priced in {currency}.</div>
@@ -187,17 +217,30 @@ export default function PurchasePanel({ event }) {
     );
   }
 
+  if (!online && !pending && !payment.status && !payment.busy && !payment.unknownOutcome) {
+    return (
+      <div ref={card} className="card scroll-mt-24 p-5 space-y-4">
+        <h2 className="font-display font-medium text-lg">Tickets</h2>
+        <SaleNotice state={state} online={false} />
+        {packages.length > 0 && <PriceList packages={packages} />}
+        {state === "on-sale" && (
+          <>
+            <div className="notice-warn">
+              <span className="block font-semibold">Online payment is not available yet</span>
+              Buy your ticket from one of our agents.
+            </div>
+            <a href="#where-to-buy" className="btn-primary btn-lg w-full">See where to buy</a>
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div ref={card} className="card scroll-mt-24 p-5 space-y-5">
       <div className="space-y-3">
         <h2 className="font-display font-medium text-lg">Tickets</h2>
-        {state === "past" && <div className="notice-warn">This event has ended. Tickets are no longer on sale.</div>}
-        {state === "cancelled" && <div className="notice-bad">This event has been cancelled. Tickets are not on sale.</div>}
-        {state === "sold-out" && <div className="notice-warn">All tickets for this event are sold out.</div>}
-        {state === "no-tickets" && <p className="text-sm text-ink-soft">Tickets for this event are not sold online.</p>}
-        {state === "postponed" && (
-          <div className="notice-warn">This event has been postponed. Tickets are not on sale until a new date is set.</div>
-        )}
+        <SaleNotice state={state} online={online} />
         {paying ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] bg-brand-soft px-4 py-3">
             <div className="min-w-0">

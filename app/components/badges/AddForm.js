@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { api } from "../../lib/api";
 import Modal from "../Modal";
+import { useConfirm } from "../Confirm";
 
 /**
  * Adds one person: name, role, organisation, and a picture if there is one at hand. The window stays open
@@ -11,6 +12,7 @@ export default function AddForm({ event, roles, onAdded, onClose }) {
   const [form, setForm] = useState({ fullName: "", role: "", organisation: "" });
   const [state, setState] = useState({ busy: false, error: null, added: null });
   const file = useRef(null);
+  const [ask, asking] = useConfirm();
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const role = roles.find((r) => r.key === form.role);
 
@@ -38,13 +40,20 @@ export default function AddForm({ event, roles, onAdded, onClose }) {
     }
   }
 
+  async function leave() {
+    const typed = form.fullName.trim() || file.current?.files?.length;
+    if (typed && (await ask({ title: "Discard this person?", text: "They have not been added.", action: "Discard", back: "Keep editing", danger: true })) === null) return;
+    onClose();
+  }
+
   return (
+    <>
     <Modal
       title="Add a person"
-      onClose={onClose}
+      onClose={leave}
       footer={
         <>
-          <button type="button" className="btn-ghost" onClick={onClose}>{state.added ? "Done" : "Cancel"}</button>
+          <button type="button" className="btn-ghost" onClick={leave}>{state.added ? "Done" : "Cancel"}</button>
           <button type="submit" form="add-person" className="btn-primary" disabled={state.busy}>{state.busy ? "Adding..." : "Add person"}</button>
         </>
       }
@@ -75,5 +84,7 @@ export default function AddForm({ event, roles, onAdded, onClose }) {
         {state.error && <div role="alert" className="notice-bad">{state.error}</div>}
       </form>
     </Modal>
+    {asking}
+    </>
   );
 }

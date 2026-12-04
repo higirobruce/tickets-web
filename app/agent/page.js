@@ -46,10 +46,14 @@ function Waiting({ payment, onDone }) {
     }
   }
 
-  function approve(e) {
+  async function approve(e) {
     e.preventDefault();
     if (!amount) return setState({ busy: false, error: "Type the amount shown in the merchant records." });
-    decide("approve", { amount: Number(amount) });
+    if (Number(amount) !== payment.amount) return setState({ busy: false, error: `The amount received must be exactly ${money(payment.amount, payment.currency)}. Reject the payment if the buyer sent anything else.` });
+    setState({ busy: false, error: null });
+    const tickets = payment.quantity === 1 ? "The ticket is" : `${payment.quantity} tickets are`;
+    const seen = await ask({ title: "Have you seen this payment?", text: `${money(payment.amount, payment.currency)} for transaction ${payment.transactionId} must be in the merchant records. ${tickets} sent at once by SMS to +${payment.ticketPhone || payment.phone}, and this cannot be undone.`, action: "Yes, send the ticket", back: "Not yet" });
+    if (seen !== null) decide("approve", { amount: Number(amount) });
   }
 
   const reject = async () => {

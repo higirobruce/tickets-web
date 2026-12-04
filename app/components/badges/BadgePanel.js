@@ -70,9 +70,10 @@ export default function BadgePanel({ event, badge, info, look, onClose, onPhoto,
   const pdf = () =>
     run("pdf", () => api.blob(`/events/${event}/badges/pdf`, { method: "POST", body: { ids: [badge._id], layout: "single", includeRevoked: true } }), (blob) => download(`${badge.staffId}.pdf`, blob));
 
-  function save(e) {
+  async function save(e) {
     e.preventDefault();
     if (!form.fullName.trim()) return setError("Enter the person's full name.");
+    if (form.role !== badge.role && (await ask({ title: `Make a new badge for ${badge.fullName}?`, text: "A new role gives a new ID and QR. The old badge stops working, and the new one must be printed.", action: "Make new badge", back: "Keep editing" })) === null) return;
     const zones = form.zones.split(",").map((z) => z.trim()).filter(Boolean);
     run("save", () => api.put(base, { fullName: form.fullName, organisation: form.organisation, role: form.role, zones: zones.length ? zones : null }),
       (res) => onDone(res.replaced ? `${res.fullName} now has the ID ${res.staffId}. Print the new badge: the old QR no longer works.` : `Saved ${res.fullName}.`));
@@ -96,6 +97,14 @@ export default function BadgePanel({ event, badge, info, look, onClose, onPhoto,
   async function reissue() {
     if ((await ask({ title: `Make a new QR for ${badge.fullName}?`, text: "The old badge stops working, and the new one must be printed.", action: "Make new QR" })) === null) return;
     run("reissue", () => api.post(`${base}/reissue`), done(`New QR for ${badge.fullName}. Print the badge again.`));
+  }
+  async function restore() {
+    if ((await ask({ title: `Restore the badge of ${badge.fullName}?`, text: "Its QR works at the gate again.", action: "Restore badge", back: "Keep it revoked" })) === null) return;
+    run("restore", () => api.post(`${base}/restore`), done(`Restored the badge of ${badge.fullName}.`));
+  }
+  async function removePhoto() {
+    if ((await ask({ title: `Remove the photo of ${badge.fullName}?`, text: "The badge prints without it. To bring it back, you need the picture file again.", action: "Remove photo", back: "Keep photo", danger: true })) === null) return;
+    run("photo", () => api.delete(`${base}/photo`), photoSaved(`Removed the photo of ${badge.fullName}.`));
   }
   async function remove() {
     if ((await ask({ title: `Delete the badge of ${badge.fullName}?`, text: "This cannot be undone.", action: "Delete badge", back: "Keep badge", danger: true })) === null) return;
@@ -161,14 +170,14 @@ export default function BadgePanel({ event, badge, info, look, onClose, onPhoto,
           <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-label={`Photo of ${badge.fullName}`} onChange={upload} />
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-ghost btn-sm" disabled={Boolean(busy)} onClick={() => file.current?.click()}>{busy === "photo" ? "Saving..." : badge.hasPhoto ? "Change photo" : "Add photo"}</button>
-            {badge.hasPhoto && <button type="button" className="btn-ghost btn-sm" disabled={Boolean(busy)} onClick={() => run("photo", () => api.delete(`${base}/photo`), photoSaved(`Removed the photo of ${badge.fullName}.`))}>Remove photo</button>}
+            {badge.hasPhoto && <button type="button" className="btn-ghost btn-sm" disabled={Boolean(busy)} onClick={removePhoto}>Remove photo</button>}
           </div>
         </Section>
 
         <Section title="This badge" hint={changed ? "Save or discard your changes first." : undefined}>
           <Action text="Lost badge: same person and ID with a new QR. The old one stops working." label="New QR" disabled={held} onClick={reissue} />
           {badge.status === "revoked" ? (
-            <Action text="Takes the revocation back." label="Restore badge" disabled={held} onClick={() => run("restore", () => api.post(`${base}/restore`), done(`Restored the badge of ${badge.fullName}.`))} />
+            <Action text="Takes the revocation back." label="Restore badge" disabled={held} onClick={restore} />
           ) : (
             <Action text="Its QR fails at the gate from now on." label="Revoke badge" danger disabled={held} onClick={revoke} />
           )}

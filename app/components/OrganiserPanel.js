@@ -60,6 +60,8 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) 
       const number = phone.value.trim() ? phone.read() : null;
       body.phoneNumber = number ? { countryCode: number.code, phone: number.local } : null;
     }
+    const email = form.email.trim();
+    if (email.toLowerCase() !== (account.email || "").toLowerCase() && (await ask({ title: `Change their login to ${email}?`, text: "They log in with the new email from now on. Their password stays the same.", action: "Change email", back: "Keep editing" })) === null) return;
     setSaving(true);
     try {
       await api.put(`/admin/users/${account._id}/profile`, body);

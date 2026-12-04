@@ -10,7 +10,7 @@ export default function Footer() {
       <div className="page py-12 grid gap-10 sm:grid-cols-[1.4fr_1fr_1fr] text-sm text-ink-soft">
         <div className="space-y-4">
           <Logo />
-          <p className="max-w-xs">Tickets for concerts and events, paid by mobile money and checked at the gate by QR code.</p>
+          <p className="max-w-xs">Tickets for concerts and events, sent by SMS and checked at the gate by QR code.</p>
         </div>
         <div className="space-y-3">
           <div className={heading}>Contact</div>

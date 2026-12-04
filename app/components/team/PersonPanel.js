@@ -3,6 +3,9 @@ import { useState } from "react";
 import { api } from "@/app/lib/api";
 import Modal from "@/app/components/Modal";
 import Confirm from "@/app/components/Confirm";
+import PhoneField from "@/app/components/PhoneField";
+import useCountries from "@/app/hooks/useCountries";
+import usePhoneInput from "@/app/hooks/usePhoneInput";
 import { DeskAccess, EventAccess, ROLES } from "./access";
 import Avatar from "./Avatar";
 
@@ -44,6 +47,12 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
     pointOfSale: desk.places.some((p) => p._id === member.pointOfSale) ? member.pointOfSale : "",
     merchants: (member.merchants || []).filter((id) => desk.merchants.some((m) => m._id === id)),
   };
+  const hadPhone = member.phoneNumber?.phone || "";
+  const hadCode = member.phoneNumber?.countryCode;
+  const known = useCountries();
+  // The number on the account keeps its country, even one this server cannot text.
+  const countries = hadPhone && hadCode && !known.includes(hadCode) ? [...known, hadCode] : known;
+  const phone = usePhoneInput(countries, hadCode || undefined, hadPhone);
   const [access, setAccess] = useState({ events: had, allEvents: Boolean(member.allEvents) });
   const [post, setPost] = useState(startDesk);
   const [error, setError] = useState(null);
@@ -51,7 +60,8 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
   const [asking, setAsking] = useState(null); // "remove", "status" or "discard"
 
   const eventsChanged = access.allEvents !== Boolean(member.allEvents) || !same(access.events, had);
-  const deskChanged = agent && (post.pointOfSale !== startDesk.pointOfSale || !same(post.merchants, startDesk.merchants));
+  const phoneChanged = agent && (phone.value !== hadPhone || (Boolean(hadPhone) && phone.code !== hadCode));
+  const deskChanged = agent && (phoneChanged || post.pointOfSale !== startDesk.pointOfSale || !same(post.merchants, startDesk.merchants));
   const changed = eventsChanged || deskChanged;
   const name = [member.firstName, member.lastName].filter(Boolean).join(" ") || member.email;
 
@@ -71,8 +81,16 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
 
   function save() {
     if (deskChanged && (!post.pointOfSale || !post.merchants.length)) return setError("Choose the agent's point of sale and at least one merchant code.");
+    // The number is checked and sent only when it was changed, so an old one never blocks other corrections.
+    let number;
+    if (phoneChanged) {
+      if (!phone.value.trim()) return setError("Enter the agent's phone number.");
+      if (phone.problem()) return setError(phone.problem());
+      const typed = phone.read();
+      number = { countryCode: typed.code, phone: typed.local };
+    }
     run(async () => {
-      if (deskChanged) await api.put(`/users/staff/${member._id}/desk`, post);
+      if (deskChanged) await api.put(`/users/staff/${member._id}/desk`, { ...post, ...(number && { phoneNumber: number }) });
       if (eventsChanged) await api.put(`/users/staff/${member._id}/events`, access);
     }, () => onSaved(`Saved changes for ${name}.`, true));
   }
@@ -109,6 +127,12 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
           {member.organiserName && <span className="text-xs text-muted">Works for {member.organiserName}</span>}
         </div>
         <div className="space-y-6 pt-1">
+          {agent && (
+            <Section title="Phone number" hint="Buyers see it and call it, so use their work number.">
+              <PhoneField id="agent-phone" ariaLabel="Phone number" phone={phone} />
+              {!hadPhone && <p className="notice-warn">Without a number, buyers only see this agent's point of sale.</p>}
+            </Section>
+          )}
           {agent && (
             <Section title="Point of sale and codes" hint="They see payments to these codes only.">
               <DeskAccess desk={desk} value={post} onChange={setPost} />

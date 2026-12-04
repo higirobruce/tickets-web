@@ -90,8 +90,20 @@
   /* The parent site's hero: a lavender wash with a faint dot pattern. */
   .hero { background-image: radial-gradient(rgb(123 31 162 / 0.09) 1.5px, transparent 1.5px), linear-gradient(180deg, #ede6f7, var(--color-paper)); background-size: 28px 28px, 100% 100%; }
   .page { @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8; }
+  /* One row of cards that slides sideways. The padding leaves room for a card that lifts and its shadow. */
+  .slider-track { display: flex; gap: 1.5rem; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 0.5rem 0 2rem; margin: -0.5rem 0 -2rem; }
+  .slider-track::-webkit-scrollbar { display: none; }
+  .slider-item { display: grid; flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+  @media (min-width: 40rem) { .slider-item { flex-basis: calc((100% - 1.5rem) / 2); } }
+  @media (min-width: 64rem) { .slider-item { flex-basis: calc((100% - 3rem) / 3); } }
+  /* The arrows sit halfway down the posters, clear of the words: a poster is 10/16 as high as a card is wide. */
+  .slider { container-type: inline-size; }
+  .slider-arrow { top: 31.25cqw; }
+  @media (min-width: 40rem) { .slider-arrow { top: calc((100cqw - 1.5rem) * 0.15625); } }
+  @media (min-width: 64rem) { .slider-arrow { top: calc((100cqw - 3rem) * 0.1042); } }
   /* Underlined tabs, for the sections of one thing. */
-  .tabs { @apply flex gap-1 overflow-x-auto border-b border-line; }
+  /* Scrolls sideways only: the tabs overlap the line by a pixel, which would otherwise bring up an up-and-down scrollbar. */
+  .tabs { @apply flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line; }
   .tab { @apply -mb-px shrink-0 whitespace-nowrap border-b-[3px] border-transparent px-4 py-3 text-[15px] font-medium text-ink-soft cursor-pointer hover:text-brand; }
   .tab[aria-current="page"], .tab[aria-selected="true"] { @apply border-brand font-semibold text-brand; }
 }
@@ -154,7 +166,7 @@ body:has(.staff-screen) .data-table :is(th, td):last-child { padding-right: 1.12
   .rise-waiting { animation: none; opacity: 0; }
 
   .hop img:not([aria-hidden]) { animation: hop 1.4s ease-in-out calc(0.5s + var(--delay, 0ms)); }
-  .rise-waiting.hop img:not([aria-hidden]) { animation: none; }
+  .rise-waiting.hop img:not([aria-hidden]), .rise-waiting .hop img:not([aria-hidden]) { animation: none; }
   /* Adding a second animation on hover replays the bounce without restarting the first one on leaving. */
   .hop:hover img:not([aria-hidden]) { animation: hop 1.4s ease-in-out calc(0.5s + var(--delay, 0ms)), hop-again 1.4s ease-in-out; }
 

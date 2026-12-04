@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/app/lib/api";
 import Loader from "./Loader";
+import { useConfirm } from "./Confirm";
 
 /**
  * Who can admit this event's tickets. People are added to or taken off this one event here; accounts
@@ -13,6 +14,7 @@ export default function EventStaff({ event }) {
   const [events, setEvents] = useState([]);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
+  const [ask, asking] = useConfirm();
 
   const load = () =>
     Promise.all([api.get("/users/staff"), api.get("/events/mine")])
@@ -28,6 +30,8 @@ export default function EventStaff({ event }) {
   const here = (m) => m.allEvents || (m.events || []).includes(event._id);
 
   async function change(member, add) {
+    const name = [member.firstName, member.lastName].filter(Boolean).join(" ") || member.email;
+    if (!add && (await ask({ title: `Take ${name} off this event?`, text: "They can no longer admit its tickets. You can add them again.", action: "Take off event", back: "Keep them on", danger: true })) === null) return;
     setBusy(member._id);
     setError(null);
     // Events since deleted are dropped, or the server would refuse the list.
@@ -74,6 +78,7 @@ export default function EventStaff({ event }) {
           ))}
         </ul>
       )}
+      {asking}
     </section>
   );
 }

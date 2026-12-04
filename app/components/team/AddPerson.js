@@ -4,6 +4,9 @@ import { CheckCircleIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { api } from "@/app/lib/api";
 import Modal from "@/app/components/Modal";
 import Confirm from "@/app/components/Confirm";
+import PhoneField from "@/app/components/PhoneField";
+import useCountries from "@/app/hooks/useCountries";
+import usePhoneInput from "@/app/hooks/usePhoneInput";
 import { Choice, DeskAccess, EventAccess, ROLES } from "./access";
 
 const EMPTY = { firstName: "", lastName: "", email: "", password: "", events: [], allEvents: false, pointOfSale: "", merchants: [] };
@@ -77,18 +80,23 @@ export default function AddPerson({ role: startRole, isAdmin, events, desk, onAd
   const [saving, setSaving] = useState(false);
   const [added, setAdded] = useState(null);
   const [leaving, setLeaving] = useState(false);
+  const phone = usePhoneInput(useCountries());
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
   const steps = ["account", ...(role === "agent" ? ["desk"] : []), "events"];
   const titles = { account: "Account", desk: "Point of sale", events: "Events" };
   const at = steps[step];
   const last = step === steps.length - 1;
-  const typed = Boolean(form.firstName || form.lastName || form.email || form.password);
+  const typed = Boolean(form.firstName || form.lastName || form.email || form.password || phone.value);
 
   function problem() {
     if (at === "account") {
       if (!form.firstName.trim() || !form.email.trim() || form.password.length < 6) return "First name, email and a password of at least 6 characters are required.";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return "That email address does not look right.";
+      if (role === "agent") {
+        if (!phone.value.trim()) return "Enter the agent's phone number.";
+        if (phone.problem()) return phone.problem();
+      }
     }
     if (at === "desk" && (!form.pointOfSale || !form.merchants.length)) return "Choose the agent's point of sale and at least one merchant code.";
     return null;
@@ -102,20 +110,21 @@ export default function AddPerson({ role: startRole, isAdmin, events, desk, onAd
     if (!last) return setStep(step + 1);
     setSaving(true);
     try {
-      await api.post("/users/staff", { ...form, role });
+      const number = role === "agent" ? phone.read() : null;
+      await api.post("/users/staff", { ...form, role, ...(number && { phoneNumber: { countryCode: number.code, phone: number.local } }) });
       setAdded({ ...form, email: form.email.trim().toLowerCase() });
       await onAdded(role);
     } catch (err) {
       setError(`${err.message || err}`);
       // A refused email or password is put right on the first step.
-      if (err.status === 409 || /email|password/i.test(err.message)) setStep(0);
+      if (err.status === 409 || /email|password|phone/i.test(err.message)) setStep(0);
     } finally {
       setSaving(false);
     }
   }
 
   if (added) {
-    return <Added person={added} onClose={onClose} onAnother={() => { setAdded(null); setForm(EMPTY); setStep(0); }} />;
+    return <Added person={added} onClose={onClose} onAnother={() => { setAdded(null); setForm(EMPTY); phone.reset(); setStep(0); }} />;
   }
 
   const leave = () => (typed ? setLeaving(true) : onClose());
@@ -149,6 +158,13 @@ export default function AddPerson({ role: startRole, isAdmin, events, desk, onAd
                 <div><label htmlFor="lastName" className="label">Last name</label><input id="lastName" className="input" autoComplete="off" value={form.lastName} onChange={set("lastName")} /></div>
               </div>
               <div><label htmlFor="email" className="label">Email (their username)</label><input id="email" type="email" className="input" autoComplete="off" value={form.email} onChange={set("email")} /></div>
+              {role === "agent" && (
+                <div>
+                  <label htmlFor="agent-phone" className="label">Phone number</label>
+                  <PhoneField id="agent-phone" phone={phone} />
+                  <p className="mt-1.5 text-xs text-muted">Buyers see it and call it, so use their work number.</p>
+                </div>
+              )}
               <div>
                 <label htmlFor="password" className="label">Password</label>
                 <div className="flex gap-2">

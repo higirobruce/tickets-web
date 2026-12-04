@@ -12,7 +12,7 @@ const staging = process.env.NEXT_PUBLIC_SITE_ENV === "staging";
 
 export const metadata = {
   title: staging ? { default: "STAGING | TikEventz", template: "STAGING | %s | TikEventz" } : { default: "TikEventz", template: "%s | TikEventz" },
-  description: "Tickets for concerts and events. Pay by mobile money, get your ticket by SMS, show the QR code at the gate.",
+  description: "Tickets for concerts and events. Get your ticket by SMS and show the QR code at the gate.",
   openGraph: { siteName: "TikEventz", type: "website" },
 };
 

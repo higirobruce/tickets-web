@@ -25,7 +25,9 @@ test.beforeAll(async ({ request }) => {
   await db.collection("users").updateOne({ email: admin.email }, { $set: { role: "admin", status: "active" } });
   // Merchants left by an earlier run would add a second payment method to every checkout.
   await db.collection("merchants").deleteMany({});
-  await db.collection("points_of_sale").deleteMany({});
+  await db.collection("points_of_sales").deleteMany({});
+  // Agents of earlier runs would push this run's agent off the first page of the Team list.
+  await db.collection("users").deleteMany({ role: "agent" });
   await db.close();
 });
 
@@ -181,6 +183,7 @@ test("a new organiser waits for activation, creates an event, and loses access w
   await expect.poll(() => preview.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   await page.getByLabel("Price").first().fill("3000");
   await page.getByRole("button", { name: "Publish event" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish event" }).click();
   await expect(page).toHaveURL(/\/organiser\/events\/ui-event-\d+$/);
   await expect(page.getByRole("heading", { name: `UI Event ${suffix}` })).toBeVisible();
 
@@ -208,6 +211,11 @@ test("a new organiser waits for activation, creates an event, and loses access w
   await organiserPanel.getByRole("button", { name: "Activate" }).click();
   await desk.getByRole("button", { name: "Activate account" }).click();
   await expect(organiserPanel.getByText("Active", { exact: true })).toBeVisible();
+  // A new email is a new login, so saving it asks first
+  await organiserPanel.getByLabel("Email (their username)").fill(`moved-${suffix}@example.com`);
+  await organiserPanel.getByRole("button", { name: "Save changes" }).click();
+  await desk.getByRole("dialog", { name: `Change their login to moved-${suffix}@example.com?` }).getByRole("button", { name: "Keep editing" }).click();
+  await organiserPanel.getByLabel("Email (their username)").fill(`ui-${suffix}@example.com`);
   await organiserPanel.getByRole("button", { name: "Close" }).click();
   await expect(row.getByText("Active", { exact: true })).toBeVisible();
   await signIn(page);
@@ -250,6 +258,85 @@ test("gate staff created by an organiser can admit a ticket from the scan page",
   await page.getByLabel("Ticket code").fill(code.toLowerCase());
   await page.getByRole("button", { name: "Admit" }).click();
   await expect(page.getByText("Already used").first()).toBeVisible();
+});
+
+test("upcoming events on the home page slide a screenful at a time, by themselves or by the arrows", async ({ page, request }) => {
+  for (let i = 0; i < 4; i += 1) await seed(request);
+  await page.goto("/");
+  const slider = page.getByRole("region", { name: "Upcoming events" });
+  const row = slider.locator(".slider-track");
+  const at = () => row.evaluate((el) => Math.round(el.scrollLeft));
+  const end = () => row.evaluate((el) => el.scrollWidth - el.clientWidth);
+  await slider.scrollIntoViewIfNeeded();
+  expect(await at()).toBe(0);
+  // It waits while someone is looking at a card
+  await row.hover();
+  await page.waitForTimeout(7000);
+  expect(await at()).toBe(0);
+  // Left alone, it moves on
+  await page.mouse.move(0, 0);
+  await expect.poll(at, { timeout: 15000 }).toBeGreaterThan(0);
+  // Stopped, it stays where the arrows put it
+  await slider.getByRole("button", { name: "Stop the events sliding" }).click();
+  await slider.getByRole("button", { name: "Previous events" }).click();
+  await expect.poll(at).toBe(0);
+  await slider.getByRole("button", { name: "Previous events" }).click();
+  const last = await end();
+  await expect.poll(at).toBeGreaterThan(last - 3);
+  await slider.getByRole("button", { name: "Next events" }).click();
+  await expect.poll(at).toBe(0);
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(7000);
+  expect(await at()).toBe(0);
+});
+
+test("anyone can check a ticket on the event page: not used, used, or invalid", async ({ page, request }) => {
+  const { token, event } = await seed(request);
+  const headers = { Authorization: `Bearer ${token}` };
+  const [ticket] = await (await request.post(`${API}/events/${event._id}/complimentary`, { headers, data: { packageId: event.packages[0]._id, quantity: 1, phone: "25779555999" } })).json();
+  await page.goto(`/events/${event.slug}`);
+  const box = page.getByRole("region", { name: "Check a ticket" });
+  const code = box.getByLabel("Ticket code");
+  const submit = box.getByRole("button", { name: "Check ticket" });
+  const answer = box.getByRole("status");
+
+  await submit.click();
+  await expect(box.getByRole("alert")).toHaveText("Enter the ticket code.");
+  await code.fill("abc");
+  await submit.click();
+  await expect(box.getByRole("alert")).toContainText("A ticket code has 8 letters and numbers");
+
+  // Typed in small letters with a space
+  await code.fill(`${ticket.code.slice(0, 4).toLowerCase()} ${ticket.code.slice(4).toLowerCase()}`);
+  await submit.click();
+  await expect(answer).toContainText("Valid – Not used");
+  await expect(answer).toContainText(`${ticket.code.slice(0, 4)}-${ticket.code.slice(4)}`);
+  await expect(answer).toContainText("Regular");
+  // Nothing about the holder, no QR and no way to the ticket
+  await expect(box).not.toContainText("79555999");
+  await expect(box.getByRole("img")).toHaveCount(0);
+  await expect(box.getByRole("link")).toHaveCount(0);
+  // The answer goes as soon as the code is changed
+  await code.fill("ZZZZ-ZZZ");
+  await expect(answer).toHaveText("");
+
+  await code.fill("ZZZZ-ZZZZ");
+  await code.press("Enter");
+  await expect(answer).toContainText("Invalid ticket");
+
+  // Admitted at the gate, then checked by the whole link from its SMS
+  expect((await request.post(`${API}/tickets/scan/${ticket.code}`, { headers })).ok()).toBeTruthy();
+  await code.fill(`Your ticket: localhost:3009/t/${ticket.code}`);
+  await submit.click();
+  await expect(answer).toContainText("Valid – Used");
+  await expect(answer).toContainText("Someone already entered with this ticket on ");
+
+  // A failure to reach the server is never shown as an invalid ticket
+  await page.route("**/check", (route) => route.abort());
+  await code.fill(ticket.code);
+  await submit.click();
+  await expect(box.getByRole("alert")).toContainText("could not be checked");
+  await expect(answer).toHaveText("");
 });
 
 test("the number of tickets goes up to ten, and no higher than what is left", async ({ page, request }) => {
@@ -383,7 +470,14 @@ test("an event's sections, its More menu and a duplicate; the admin's payments",
   await expect(page.getByRole("button", { name: "Download CSV" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Tickets" }).getByRole("row")).toHaveCount(3);
   await open("Complimentary");
+  // Issuing asks first, saying what will happen; backing out issues nothing
   await page.getByRole("button", { name: "Issue tickets" }).click();
+  const sure = page.getByRole("dialog", { name: "Issue 1 free Regular ticket?" });
+  await expect(sure).toContainText("No phone number, so no SMS is sent.");
+  await sure.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText(/^Issued /)).toHaveCount(0);
+  await page.getByRole("button", { name: "Issue tickets" }).click();
+  await sure.getByRole("button", { name: "Issue 1 ticket" }).click();
   await expect(page.getByText(/^Issued 1 ticket:/)).toBeVisible();
   await open("Messages");
   await expect(page.getByRole("button", { name: "Send SMS" })).toBeVisible();
@@ -391,6 +485,9 @@ test("an event's sections, its More menu and a duplicate; the admin's payments",
   await page.getByRole("button", { name: `Add ${gateEmail}` }).click();
   await expect(page.getByRole("button", { name: `Take off ${gateEmail}` })).toBeVisible();
   await expect(page.getByText("On this event", { exact: true })).toBeVisible();
+  // Taking someone off asks first
+  await page.getByRole("button", { name: `Take off ${gateEmail}` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Keep them on" }).click();
   // The section is in the address, so a reload stays on it
   await page.reload();
   await expect(page.getByRole("button", { name: `Take off ${gateEmail}` })).toBeVisible();
@@ -422,11 +519,44 @@ test("an event's sections, its More menu and a duplicate; the admin's payments",
   await page.getByLabel("Start date and time").fill("2031-01-01T18:00");
   await page.getByLabel("End date and time").fill("2031-01-01T23:00");
   await page.getByRole("button", { name: "Publish event" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish event" }).click();
   // The copy gets an address of its own
   await expect(page).toHaveURL(/\/organiser\/events\/smoke-concert-[\d-]+$/);
   expect(page.url()).not.toMatch(new RegExp(`/${event.slug}$`));
   await expect(page.getByRole("group", { name: "Paid tickets", exact: true }).getByText("0", { exact: true })).toBeVisible();
   expect(await mine()).toBe(2);
+
+  // Taking a public event off the site asks first
+  await page.goto(`/organiser/events/${event.slug}/edit`);
+  await page.getByRole("checkbox", { name: /^Published/ }).uncheck();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  const hide = page.getByRole("dialog", { name: /off the public site\?$/ });
+  await hide.getByRole("button", { name: "Keep it public" }).click();
+  await expect(hide).toHaveCount(0);
+  await expect(page).toHaveURL(/\/edit$/);
+
+  // Sending a ticket again asks first, and backing out sends nothing; Escape closes one window at a time
+  await page.goto(`/organiser/events/${event.slug}?tab=attendees`);
+  // A paid ticket: the free one issued above has no number to send to.
+  await page.getByRole("row").filter({ hasText: "+25779555123" }).first().getByRole("button", { name: /^SMS and email for / }).click();
+  const delivery = page.getByRole("dialog", { name: "Ticket delivery" });
+  await delivery.getByRole("button", { name: "Send SMS again" }).click();
+  const again = page.getByRole("dialog", { name: /^Send this ticket by SMS to \+257/ });
+  await expect(again).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(again).toHaveCount(0);
+  await expect(delivery).toBeVisible();
+  await delivery.getByRole("button", { name: "Send SMS again" }).click();
+  await again.getByRole("button", { name: "Send SMS" }).click();
+  await expect(delivery).toContainText("Sent again 1 of 5 times.");
+  await delivery.getByRole("button", { name: "Close" }).click();
+
+  // Leaving a half-filled event form asks first
+  await page.goto("/organiser/events/new");
+  await page.getByLabel("Event title").fill("Half an event");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("dialog", { name: "Discard your changes?" }).getByRole("button", { name: "Discard" }).click();
+  await expect(page).toHaveURL("/organiser");
 
   // The admin's payments: names, counts, filters, hidden digits and the export
   const desk = await (await browser.newContext()).newPage();
@@ -495,11 +625,15 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
   // An agent is added a step at a time: account, point of sale and codes, then events
   await boss.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Team" }).click();
   await boss.getByRole("tab", { name: /^Agents/ }).click();
-  await boss.getByRole("button", { name: "Add agent" }).first().click();
+  await boss.getByRole("button", { name: "Add team" }).first().click();
   const add = boss.getByRole("dialog", { name: "Add a person" });
   await add.getByLabel("First name").fill("Aline");
   await add.getByLabel("Email (their username)").fill(agent.email);
   await add.getByLabel("Password").fill(agent.password);
+  // Buyers call agents, so a number is asked for before going on
+  await add.getByRole("button", { name: "Continue" }).click();
+  await expect(add.getByRole("alert")).toContainText("phone number");
+  await add.getByLabel("Phone number").fill("79 111 222");
   await add.getByRole("button", { name: "Continue" }).click();
   await add.getByRole("button", { name: "Continue" }).click();
   await expect(add.getByRole("alert")).toContainText("point of sale");
@@ -515,6 +649,7 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
   const member = boss.getByRole("article", { name: agent.email });
   await expect(member).toContainText(place.name);
   await expect(member).toContainText(one.code);
+  await expect(member).toContainText("+257 79111222");
 
   // Two buyers, each paying a different code
   const buy = async (merchant, transactionId) => {
@@ -545,6 +680,7 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
   await expect(waiting).toContainText(`${one.code} · ${one.name}`);
   await waiting.getByLabel("Amount received (BIF)").fill("5000");
   await waiting.getByRole("button", { name: "Confirm and send ticket" }).click();
+  await page.getByRole("dialog", { name: "Have you seen this payment?" }).getByRole("button", { name: "Yes, send the ticket" }).click();
   await expect(page.getByRole("status")).toContainText(`Confirmed ONE-${suffix}`);
 
   // Register a payment, with the only code already chosen
@@ -591,6 +727,11 @@ test("merchant codes: the buyer chooses one, and the agent sees only theirs", as
   await boss.getByRole("button", { name: `Manage ${two.code}` }).click();
   const record = boss.getByRole("dialog", { name: "Edit merchant" });
   await expect(record.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  // A different code is where buyers would send their money, so changing it asks first
+  await record.getByLabel("Merchant code").fill("999999");
+  await record.getByRole("button", { name: "Save changes" }).click();
+  await boss.getByRole("dialog", { name: `Change code ${two.code} to 999999?` }).getByRole("button", { name: "Keep editing" }).click();
+  await record.getByLabel("Merchant code").fill(two.code);
   await record.getByRole("button", { name: "Delete merchant" }).click();
   await boss.getByRole("dialog", { name: `Delete ${two.code}?` }).getByRole("button", { name: "Delete merchant" }).click();
   await expect(record.getByRole("alert").filter({ hasText: "waiting" })).toBeVisible();
@@ -655,6 +796,18 @@ test("a staff badge is added in a window, then changed, revoked and restored fro
   await expect(add.getByLabel("Full name")).toHaveValue("");
   await expect(add.getByLabel("Role")).not.toHaveValue("");
   await add.getByRole("button", { name: "Done" }).click();
+  // A half-filled person, or changed zones, are not dropped without asking
+  await page.getByRole("button", { name: "Add person" }).click();
+  await add.getByLabel("Full name").fill("Never Added");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Discard this person?" }).getByRole("button", { name: "Discard" }).click();
+  await expect(add).toHaveCount(0);
+  await page.getByRole("button", { name: "Roles and zones" }).click();
+  const zones = page.getByRole("dialog", { name: "Roles and zones" });
+  await zones.getByRole("textbox").first().fill("Somewhere new");
+  await zones.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("dialog", { name: "Discard your changes?" }).getByRole("button", { name: "Discard" }).click();
+  await expect(zones).toHaveCount(0);
 
   const row = page.getByRole("article", { name: "Chris Badge" });
   await expect(row.getByText("Active", { exact: true })).toBeVisible();
@@ -664,6 +817,10 @@ test("a staff badge is added in a window, then changed, revoked and restored fro
   await manage();
   await expect(panel.getByRole("button", { name: "Save changes" })).toBeDisabled();
   await panel.getByLabel("Photo of Chris Badge").setInputFiles({ name: "face.png", mimeType: "image/png", buffer: Buffer.from(TINY_PNG, "base64") });
+  await expect(panel.getByRole("button", { name: "Remove photo" })).toBeVisible();
+  // Removing the photo asks first
+  await panel.getByRole("button", { name: "Remove photo" }).click();
+  await page.getByRole("dialog", { name: "Remove the photo of Chris Badge?" }).getByRole("button", { name: "Keep photo" }).click();
   await expect(panel.getByRole("button", { name: "Remove photo" })).toBeVisible();
   await panel.getByLabel("Organisation").fill("Door Crew");
   // Revoking would close the panel and lose what was typed, so it waits for a save
@@ -685,6 +842,7 @@ test("a staff badge is added in a window, then changed, revoked and restored fro
   await manage();
   await expect(panel).toContainText("Reason: Lost badge");
   await panel.getByRole("button", { name: "Restore badge" }).click();
+  await page.getByRole("dialog", { name: "Restore the badge of Chris Badge?" }).getByRole("button", { name: "Restore badge" }).click();
   await expect(row.getByText("Active", { exact: true })).toBeVisible();
 
   await manage();
@@ -692,4 +850,59 @@ test("a staff badge is added in a window, then changed, revoked and restored fro
   await page.getByRole("button", { name: "Delete badge" }).click();
   await expect(page.getByText("No badges yet.")).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe("");
+});
+
+test("complimentary tickets are ticked in the list and printed; paid ones cannot be", async ({ page, request }) => {
+  const { token, event, organiser } = await seed(request);
+  const headers = { Authorization: `Bearer ${token}` };
+  expect((await request.post(`${API}/payments/start`, { data: { provider: "mock", eventId: event._id, packageId: event.packages[0]._id, quantity: 1, phone: "79000222" } })).ok()).toBeTruthy();
+  const issue = async (quantity, note) => expect((await request.post(`${API}/events/${event._id}/complimentary`, { headers, data: { packageId: event.packages[1]._id, quantity, note } })).ok()).toBeTruthy();
+  await issue(8, "ECONET");
+  await issue(4, "BANCOBU");
+
+  await page.goto(`/organiser/events/${event.slug}?tab=attendees`);
+  await page.getByLabel("Your username").fill(organiser.email);
+  await page.getByLabel("Password").fill(organiser.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  const list = page.getByRole("region", { name: "Tickets", exact: true });
+  const boxes = list.getByRole("checkbox", { name: /^Select ticket / });
+  const bar = page.getByRole("region", { name: "Print tickets" });
+  const header = list.getByRole("checkbox", { name: "Select the printable tickets on this page" });
+  // Ten to a page: the twelve free ones are newest, so the paid ticket is on the second page
+  await expect(boxes).toHaveCount(10);
+  await expect(bar).toHaveCount(0);
+  await header.check();
+  await expect(bar).toContainText("10 tickets selected · 3 A4 sheets");
+  await bar.getByRole("button", { name: "Select all 12" }).click();
+  await expect(bar).toContainText("12 tickets selected · 3 A4 sheets");
+  // The ticks stay on the next page, where the paid ticket has no box
+  await list.getByRole("button", { name: "Next" }).click();
+  await expect(list.getByRole("row")).toHaveCount(4);
+  await expect(boxes).toHaveCount(2);
+  await expect(boxes.first()).toBeChecked();
+
+  // A search narrows what "select all" takes
+  await bar.getByRole("button", { name: "Clear" }).click();
+  await list.getByRole("searchbox", { name: "Search" }).fill("bancobu");
+  await expect(boxes).toHaveCount(4);
+  await boxes.first().check();
+  await expect(header).not.toBeChecked();
+  await bar.getByRole("button", { name: "Select all 4" }).click();
+  await expect(bar).toContainText("4 tickets selected · 1 A4 sheet");
+
+  // One of them is scanned at the gate meanwhile: it is unticked, and the rest can be printed
+  const { tickets } = await (await request.get(`${API}/events/${event._id}/tickets?q=bancobu`, { headers })).json();
+  expect((await request.post(`${API}/tickets/consume/${tickets[0].code}`, { headers })).ok()).toBeTruthy();
+  await bar.getByRole("button", { name: "Print 4 tickets (PDF)" }).click();
+  await expect(bar.getByRole("alert")).toContainText("1 ticket could no longer be printed and was unticked.");
+  await expect(bar).toContainText("3 tickets selected · 1 A4 sheet");
+  const [file] = await Promise.all([page.waitForEvent("download"), bar.getByRole("button", { name: "Print 3 tickets (PDF)" }).click()]);
+  expect(file.suggestedFilename()).toBe("complimentary-tickets.pdf");
+  expect(require("fs").readFileSync(await file.path()).subarray(0, 5).toString()).toBe("%PDF-");
+  await expect(bar.getByRole("status")).toContainText("print at 100%");
+
+  // Whoever gives tickets away sees what each one is worth
+  await page.goto(`/organiser/events/${event.slug}?tab=complimentary`);
+  await expect(page.getByLabel("Package").locator("option")).toHaveText(["Regular · 5,000 BIF", "VIP · 20,000 BIF"]);
 });

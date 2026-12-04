@@ -9,7 +9,7 @@ import Pager from "@/app/components/Pager";
 import PeopleList from "@/app/components/team/PeopleList";
 import PersonPanel from "@/app/components/team/PersonPanel";
 import AddPerson from "@/app/components/team/AddPerson";
-import { merchantLabel, ROLES } from "@/app/components/team/access";
+import { merchantLabel } from "@/app/components/team/access";
 import usePage from "@/app/hooks/usePage";
 
 const TABS = [["staff", "Gate staff"], ["agent", "Agents"]];
@@ -58,7 +58,7 @@ export default function TeamPage() {
   const addButton = (
     <button type="button" className="btn-primary" disabled={!members} onClick={() => { setNotice(null); setAdding(true); }}>
       <PlusIcon aria-hidden="true" className="size-4" />
-      Add {ROLES[role].one}
+      Add team
     </button>
   );
 

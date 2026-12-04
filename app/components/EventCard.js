@@ -84,7 +84,7 @@ export default function EventCard({ event, href, manage = false, actions }) {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-ink-soft">No online tickets</p>
+          <p className="text-sm text-ink-soft">No tickets on sale</p>
         )}
         {!manage && (CLOSED[state] ? (
           <span className="btn-off self-end">{CLOSED[state]}</span>

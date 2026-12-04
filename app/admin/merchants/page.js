@@ -81,10 +81,11 @@ function RecordDialog({ kind, row, onClose, onDone }) {
     }
   }
 
-  function save(e) {
+  async function save(e) {
     e.preventDefault();
     const blank = kind.fields.find(([key]) => !form[key].trim());
     if (blank) return setError(`Enter the ${blank[1].toLowerCase()}.`);
+    if (row?.code && form.code.trim() !== row.code && (await ask({ title: `Change code ${row.code} to ${form.code.trim()}?`, text: "Buyers are told to pay to the new code from now on. Check it is right: money sent to a wrong code does not reach you.", action: "Change code", back: "Keep editing" })) === null) return;
     run(() => (row ? api.put(`${kind.path}/${row._id}`, form) : api.post(kind.path, form)), `${row ? "Saved" : "Added"} ${form[kind.fields[0][0]].trim()}.`);
   }
 

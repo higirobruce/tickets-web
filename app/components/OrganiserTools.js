@@ -8,26 +8,39 @@ import useCountries from "@/app/hooks/useCountries";
 import usePhoneInput from "@/app/hooks/usePhoneInput";
 import { ticketRef } from "@/app/lib/tickets";
 
+const priceOf = (pkg) => `${pkg.price?.toLocaleString()} ${pkg.currency || "BIF"}`;
+
 /** Free tickets for guests, press and sponsors. */
 export function ComplimentaryTickets({ event, onChanged }) {
   const packages = event.packages || [];
   const [comp, setComp] = useState({ packageId: packages[0]?._id || "", quantity: 1, note: "" });
   const phone = usePhoneInput(useCountries());
   const [compState, setCompState] = useState({ busy: false, error: null, done: null });
+  const [ask, asking] = useConfirm();
+  const chosen = packages.find((p) => p._id === comp.packageId);
 
   async function issueComplimentary(e) {
     e.preventDefault();
     const wrong = phone.problem();
     if (wrong) return setCompState({ busy: false, error: wrong, done: null });
     const number = phone.value.trim() ? phone.read() : null;
+    const to = number ? `${number.code}${number.local}` : undefined;
+    const quantity = Math.max(1, Math.min(50, Math.floor(Number(comp.quantity)) || 1));
+    const name = comp.note.trim();
+    const many = quantity === 1 ? "1 ticket" : `${quantity} tickets`;
+    const sure = await ask({
+      title: `Issue ${quantity} free ${packages.find((p) => p._id === comp.packageId)?.title} ${quantity === 1 ? "ticket" : "tickets"}?`,
+      text: [
+        name && `Name on the ticket: ${name}.`,
+        to ? `Sent by SMS to +${to}.` : "No phone number, so no SMS is sent.",
+        `${quantity === 1 ? "It takes a place" : "They take places"} in the package and cannot be removed afterwards.`,
+      ].filter(Boolean).join(" "),
+      action: `Issue ${many}`,
+    });
+    if (sure === null) return;
     setCompState({ busy: true, error: null, done: null });
     try {
-      const tickets = await api.post(`/events/${event._id}/complimentary`, {
-        packageId: comp.packageId,
-        quantity: Number(comp.quantity),
-        phone: number ? `${number.code}${number.local}` : undefined,
-        note: comp.note || undefined,
-      });
+      const tickets = await api.post(`/events/${event._id}/complimentary`, { packageId: comp.packageId, quantity, phone: to, note: name || undefined });
       setCompState({ busy: false, error: null, done: `Issued ${tickets.length} ticket${tickets.length === 1 ? "" : "s"}: ${tickets.map(ticketRef).join(", ")}` });
       setComp({ ...comp, quantity: 1, note: "" });
       phone.reset();
@@ -38,6 +51,7 @@ export function ComplimentaryTickets({ event, onChanged }) {
   }
 
   return (
+    <>
     <form onSubmit={issueComplimentary} className="card p-5 space-y-3 max-w-xl">
       <h2 className="text-base">Complimentary tickets</h2>
       <p className="text-xs text-ink-soft">For guests, press and sponsors. They count against capacity but not revenue.</p>
@@ -47,18 +61,22 @@ export function ComplimentaryTickets({ event, onChanged }) {
         <>
           <div className="grid grid-cols-[1fr_72px] gap-2">
             <select aria-label="Package" className="input" value={comp.packageId} onChange={(e) => setComp({ ...comp, packageId: e.target.value })}>
-              {packages.map((p) => <option key={p._id} value={p._id}>{p.title}</option>)}
+              {packages.map((p) => <option key={p._id} value={p._id}>{`${p.title} · ${priceOf(p)}`}</option>)}
             </select>
             <input aria-label="Quantity" type="number" min="1" max="50" className="input" value={comp.quantity} onChange={(e) => setComp({ ...comp, quantity: e.target.value })} />
           </div>
+          {/* Under the list too: on a phone the closed list is too narrow for a long name and its price. */}
+          {chosen && <p className="text-xs text-ink-soft">Price: <span className="font-semibold tabular-nums">{priceOf(chosen)}</span> each, given free.</p>}
           <PhoneField ariaLabel="Phone to send the tickets to" phone={phone} placeholder="Phone, optional" />
-          <input aria-label="Note" className="input" placeholder="Note, e.g. Press" value={comp.note} onChange={(e) => setComp({ ...comp, note: e.target.value })} />
+          <input aria-label="Name on the ticket" className="input" placeholder="Name on the ticket, e.g. BANCOBU (optional)" maxLength={60} value={comp.note} onChange={(e) => setComp({ ...comp, note: e.target.value })} />
           {compState.error && <div className="notice-bad">{compState.error}</div>}
           {compState.done && <div className="notice-ok">{compState.done}</div>}
           <button type="submit" className="btn-secondary btn-sm" disabled={compState.busy || !comp.packageId}>{compState.busy ? "Issuing..." : "Issue tickets"}</button>
         </>
       )}
     </form>
+    {asking}
+    </>
   );
 }
 

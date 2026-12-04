@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { XMarkIcon } from "@heroicons/react/24/outline";
+import Modal from "./Modal";
+import { useConfirm } from "./Confirm";
 import { api } from "../lib/api";
 import { validEmail } from "../lib/email";
 import PhoneField from "./PhoneField";
@@ -68,7 +69,6 @@ function Bubble({ text, link }) {
 
 /**
  * What a ticket's buyer got by SMS, exactly as it was built for them, with the QR code the link opens.
- * A dialog: Escape or a click outside closes it, and focus goes back to where it came from.
  */
 export default function SmsPreview({ event, ticket, onClose, onResent }) {
   const [data, setData] = useState(null);
@@ -81,7 +81,7 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
   const [mailBusy, setMailBusy] = useState(false);
   const [mailNote, setMailNote] = useState(null);
   const [mailError, setMailError] = useState(null);
-  const close = useRef(null);
+  const [ask, asking] = useConfirm();
   const key = ticket.code || ticket.number;
 
   useEffect(() => {
@@ -124,6 +124,17 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
       if (!isMobileIn(read.code, read.local)) return setError(`Enter the phone number after +${read.code}: ${countryHint(read.code)}.`);
     }
     if (!other.trim() && !data.to) return setError("This ticket has no phone number. Enter one to send the SMS to.");
+    const digits = (value) => String(value || "").replace(/\D/g, "");
+    const target = other.trim() ? `${read.code}${read.local}` : digits(data.to);
+    const elsewhere = target !== digits(data.to);
+    const sure = await ask({
+      title: `Send this ticket by SMS to +${target}?`,
+      text: elsewhere
+        ? `${data.to ? `This number replaces ${data.to} for the ticket. ` : ""}Whoever gets the message can use the ticket.`
+        : "The same message goes to the same number again.",
+      action: "Send SMS",
+    });
+    if (sure === null) return;
     setSending(true);
     try {
       const res = await api.post(`/events/${event}/tickets/${key}/sms`, other.trim() ? { phone: `${read.code}${read.local}` } : {});
@@ -152,6 +163,15 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
     const typed = mailTo.trim();
     if (typed && !validEmail(typed)) return setMailError("That email address does not look right.");
     if (!typed && !data.email?.to) return setMailError("This ticket has no email address. Enter one to send it to.");
+    const target = typed ? validEmail(typed) : data.email.to;
+    const sure = await ask({
+      title: `Email this ticket to ${target}?`,
+      text: target !== data.email.to
+        ? `${data.email.to ? `This address replaces ${data.email.to} for the ticket. ` : ""}Whoever gets the email can use the ticket.`
+        : "The same email goes to the same address again.",
+      action: "Send email",
+    });
+    if (sure === null) return;
     setMailBusy(true);
     try {
       const res = await api.post(`/events/${event}/tickets/${key}/email`, typed ? { email: validEmail(typed) } : {});
@@ -166,35 +186,9 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
     }
   }
 
-  useEffect(() => {
-    const before = document.activeElement;
-    const scroll = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    close.current?.focus();
-    const onKey = (e) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = scroll;
-      before?.focus?.();
-    };
-  }, []);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-night/60 p-3 sm:items-center" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-labelledby="sms-title" className="card w-full max-w-md max-h-[92vh] overflow-y-auto p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 id="sms-title" className="font-display font-medium text-lg">Ticket delivery</h2>
-            <p className="text-sm text-ink-soft">
-              {data ? `Ticket ${data.ticket}${data.package ? ` · ${data.package}` : ""}` : "Loading..."}
-            </p>
-          </div>
-          <button ref={close} type="button" aria-label="Close" className="rounded-full p-1.5 text-ink-soft hover:bg-mist" onClick={onClose}>
-            <XMarkIcon className="size-5" aria-hidden="true" />
-          </button>
-        </div>
-
+    <>
+      <Modal title="Ticket delivery" subtitle={data ? `Ticket ${data.ticket}${data.package ? ` · ${data.package}` : ""}` : "Loading..."} onClose={onClose}>
         {error && <div role="alert" className="notice-bad">{error}</div>}
 
         {data && (
@@ -264,7 +258,8 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
           </>
         )}
         {!data && !error && <div className="text-sm text-ink-soft">Building the message...</div>}
-      </div>
-    </div>
+      </Modal>
+      {asking}
+    </>
   );
 }

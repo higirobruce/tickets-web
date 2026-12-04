@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import Modal from "../Modal";
+import { useConfirm } from "../Confirm";
 
 /** The access zones each role opens at this event, one line each, separated by commas. */
 export default function ZonesPanel({ event, setup, onSaved, onClose }) {
@@ -11,6 +12,13 @@ export default function ZonesPanel({ event, setup, onSaved, onClose }) {
   useEffect(() => {
     setText(Object.fromEntries(setup.roles.map((r) => [r.key, r.zones.join(", ")])));
   }, [setup]);
+
+  const [ask, asking] = useConfirm();
+  async function leave() {
+    const changed = setup.roles.some((r) => (text[r.key] ?? r.zones.join(", ")) !== r.zones.join(", "));
+    if (changed && (await ask({ title: "Discard your changes?", text: "The zones have not been saved.", action: "Discard", back: "Keep editing", danger: true })) === null) return;
+    onClose();
+  }
 
   async function save(e) {
     e.preventDefault();
@@ -25,14 +33,15 @@ export default function ZonesPanel({ event, setup, onSaved, onClose }) {
   }
 
   return (
+    <>
     <Modal
       wide
       title="Roles and zones"
-      onClose={onClose}
+      onClose={leave}
       footer={
         <>
           {state.error && <div role="alert" className="notice-bad w-full">{state.error}</div>}
-          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn-ghost" onClick={leave}>Cancel</button>
           <button type="submit" form="role-zones" className="btn-primary" disabled={state.busy}>{state.busy ? "Saving..." : "Save zones"}</button>
         </>
       }
@@ -50,5 +59,7 @@ export default function ZonesPanel({ event, setup, onSaved, onClose }) {
         ))}
       </form>
     </Modal>
+    {asking}
+    </>
   );
 }

@@ -2,7 +2,9 @@ import { notFound, permanentRedirect } from "next/navigation";
 import EventHero from "@/app/components/EventHero";
 import PurchasePanel from "@/app/components/PurchasePanel";
 import PaymentMethods from "@/app/components/PaymentMethods";
-import { eventPath, fromPrice } from "@/app/lib/events";
+import TicketCheck from "@/app/components/TicketCheck";
+import WhereToBuy from "@/app/components/WhereToBuy";
+import { eventPath, fromPrice, saleState } from "@/app/lib/events";
 import { formatDateTime } from "@/app/lib/format";
 import { fetchPublic } from "@/app/lib/server-api";
 
@@ -18,7 +20,7 @@ export async function generateMetadata({ params }) {
   const event = await loadEvent(slug);
   if (!event) return { title: "Event not found" };
   const when = formatDateTime(event.date);
-  const description = `${when} at ${event.location}. ${fromPrice(event) ? `Tickets from ${fromPrice(event)}.` : ""} Pay by mobile money on TikEventz.`;
+  const description = `${when} at ${event.location}. ${fromPrice(event) ? `Tickets from ${fromPrice(event)}.` : ""} Get your ticket by SMS on TikEventz.`;
   return {
     title: event.title,
     description,
@@ -33,6 +35,10 @@ export default async function EventPage({ params }) {
   if (!event) notFound();
   // Links shared with the database id, or typed in other capitals, move to the event's one address.
   if (event.slug && event.slug !== slug) permanentRedirect(eventPath(event));
+  // While online payment is off, buyers are sent to agents. No answer leaves the checkout, which the API guards.
+  const selling = await fetchPublic(`/events/${slug}/sellers`);
+  const online = selling?.online !== false;
+  const fromAgents = !online && saleState(event) === "on-sale";
 
   return (
     <main className="page py-6 space-y-8">
@@ -53,8 +59,13 @@ export default async function EventPage({ params }) {
             <div className="card p-4"><dt className="text-ink-soft">Accepted payment methods</dt><dd className="font-medium"><PaymentMethods /></dd></div>
           </dl>
         </section>
-        <div className="lg:sticky lg:top-24">
-          <PurchasePanel event={event} />
+        {/* On a phone the agents and the ticket check come after the tickets; on a wide screen, under the details. */}
+        <div className="lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <PurchasePanel event={event} online={online} />
+        </div>
+        <div className="space-y-6 lg:col-start-1">
+          {fromAgents && <WhereToBuy sellers={selling.sellers || []} />}
+          <TicketCheck event={event} />
         </div>
       </div>
     </main>
