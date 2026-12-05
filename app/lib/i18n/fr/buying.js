@@ -60,6 +60,7 @@ export default {
   "Doors open before the start time shown; bring the QR code from your SMS or this site to the gate.": "Les portes ouvrent avant l'heure indiquée ; présentez à l'entrée le QR code reçu par SMS ou affiché sur ce site.",
   "Date and time": "Date et heure",
   "Accepted payment methods": "Moyens de paiement acceptés",
+  "Payments powered by": "Paiements propulsés par",
   "TikMoney Merchant Codes, with Bancobu eNoti": "Codes marchands TikMoney, avec Bancobu eNoti",
   "Poster for {title}": "Affiche de {title}",
   "Starts {time}": "Début à {time}",

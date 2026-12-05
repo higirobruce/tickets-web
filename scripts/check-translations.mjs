@@ -20,7 +20,7 @@ const files = (dir) =>
   });
 
 /** Words that are the same in both languages, or are names. */
-const SAME = new Set(["TikEventz", "Tik", "Eventz", "ID", "QR", "CSV", "PDF", "SMS", "BIF", "Lumicash", "EN", "FR", "English", "Français", "VIP", "Burundi", "Rwanda", "Bearer"]);
+const SAME = new Set(["TikEventz", "Tik", "Eventz", "TikMoney", "ID", "QR", "CSV", "PDF", "SMS", "BIF", "Lumicash", "EN", "FR", "English", "Français", "VIP", "Burundi", "Rwanda", "Bearer"]);
 /** Addresses and number patterns are not words. */
 const NOT_WORDS = /^(\S+@\S+|https?:\S*|\d+x+)$/;
 /** Attributes and properties whose text a person reads. */

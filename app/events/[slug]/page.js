@@ -59,7 +59,8 @@ export default async function EventPage({ params }) {
               {event.artist ? t("{artist} live at {place}.", { artist: event.artist, place: event.location }) : t("At {place}.", { place: event.location })} {t("Doors open before the start time shown; bring the QR code from your SMS or this site to the gate.")}
             </p>
           )}
-          <dl className="grid sm:grid-cols-3 gap-3 text-sm">
+          {/* The third column never gets so narrow that the two payment logos stack. */}
+          <dl className="grid sm:grid-cols-[1fr_1fr_minmax(192px,1fr)] gap-3 text-sm">
             <div className="card p-4"><dt className="text-ink-soft">{t("Date and time")}</dt><dd className="font-medium">{t.date(event.date)}</dd></div>
             <div className="card p-4"><dt className="text-ink-soft">{t("Venue")}</dt><dd className="font-medium">{event.location}</dd></div>
             <div className="card p-4"><dt className="text-ink-soft">{t("Accepted payment methods")}</dt><dd className="font-medium"><PaymentMethods /></dd></div>
