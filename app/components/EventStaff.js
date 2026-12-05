@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api } from "@/app/lib/api";
 import Loader from "./Loader";
+import useUser from "../hooks/useUser";
+import { may } from "../lib/rights";
 import { useConfirm } from "./Confirm";
 import { useT } from "../lib/i18n/client";
 
@@ -12,6 +14,9 @@ import { useT } from "../lib/i18n/client";
  */
 export default function EventStaff({ event }) {
   const t = useT();
+  const user = useUser();
+  // Whoever manages gate staff chooses their passwords, so it takes the right to scan as well.
+  const manages = may(user, "team.manage") && may(user, "scan");
   const [team, setTeam] = useState(null);
   const [events, setEvents] = useState([]);
   const [busy, setBusy] = useState(null);
@@ -52,7 +57,7 @@ export default function EventStaff({ event }) {
     <section aria-label={t("Gate staff")} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="section-title">{t("Gate staff for this event")}</h2>
-        <Link href="/organiser/staff" className="btn-ghost btn-sm">{t("Add a person on Team")}</Link>
+        {manages && <Link href="/organiser/staff" className="btn-ghost btn-sm">{t("Add a person on Team")}</Link>}
       </div>
       {error && <div role="alert" className="notice-bad">{error}</div>}
       {!team && !error && <Loader />}
@@ -70,7 +75,7 @@ export default function EventStaff({ event }) {
               </div>
               <div className="flex items-center gap-3">
                 <span className={here(m) ? "chip-ok" : "chip-muted"}>{m.allEvents ? t("All events") : here(m) ? t("On this event") : t("Not on this event")}</span>
-                {!m.allEvents && (
+                {manages && !m.allEvents && (
                   <button type="button" className={here(m) ? "btn-ghost btn-sm" : "btn-primary btn-sm"} disabled={busy === m._id} aria-label={here(m) ? t("Take off {email}", { email: m.email }) : t("Add {email}", { email: m.email })} onClick={() => change(m, !here(m))}>
                     {here(m) ? t("Take off") : t("Add")}
                   </button>

@@ -7,6 +7,8 @@ import PhoneField from "./PhoneField";
 import EmailField from "./EmailField";
 import { validEmail } from "@/app/lib/email";
 import { useConfirm } from "./Confirm";
+import useUser from "../hooks/useUser";
+import { may } from "../lib/rights";
 import useCountries from "@/app/hooks/useCountries";
 import usePhoneInput from "@/app/hooks/usePhoneInput";
 import { ticketRef } from "@/app/lib/tickets";
@@ -127,6 +129,7 @@ export function MessageHolders({ event }) {
 /** Every ticket of the event as a spreadsheet. */
 export function AttendeeDownload({ event }) {
   const t = useT();
+  const money = may(useUser(), "revenue");
   const [downloadError, setDownloadError] = useState(null);
 
   async function download() {
@@ -147,7 +150,7 @@ export function AttendeeDownload({ event }) {
 
   return (
     <div className="card px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm text-ink-soft">{t("Every ticket with phone, buyer, amount and check-in time, as a spreadsheet.")}</p>
+      <p className="text-sm text-ink-soft">{money ? t("Every ticket with phone, buyer, amount and check-in time, as a spreadsheet.") : t("Every ticket with phone, buyer and check-in time, as a spreadsheet.")}</p>
       <button type="button" onClick={download} className="btn-ghost btn-sm">{t("Download CSV")}</button>
       {downloadError && <div role="alert" className="notice-bad w-full">{downloadError}</div>}
     </div>

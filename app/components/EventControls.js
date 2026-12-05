@@ -71,7 +71,7 @@ export function Updated({ at, onRefresh }) {
 }
 
 /** The strip under the event's name: its state and dates, what that means for sales, and how fresh the figures are. */
-export function EventStatus({ event, actions, refreshedAt, onRefresh }) {
+export function EventStatus({ event, actions, refreshedAt, onRefresh, manages = true }) {
   const t = useT();
   const state = eventState(event);
   const end = endOf(event);
@@ -84,9 +84,9 @@ export function EventStatus({ event, actions, refreshedAt, onRefresh }) {
       <span className={EVENT_STATES[state].chip}>{t(EVENT_STATES[state].label)}</span>
       <span className="font-medium">{t.date(event.date)} → {until}</span>
       <span className="text-ink-soft">{t(EXPLAIN[state])}</span>
-      {state === "postponed" && <Link href={`${managePath(event)}/edit`} className="btn-primary btn-sm">{t("Set new date")}</Link>}
-      {state === "postponed" && !over && <button type="button" className="btn-ghost btn-sm" disabled={actions.busy} onClick={actions.resume}>{t("Undo postponement")}</button>}
-      {state === "cancelled" && !over && <button type="button" className="btn-ghost btn-sm" disabled={actions.busy} onClick={actions.resume}>{t("Undo cancellation")}</button>}
+      {manages && state === "postponed" && <Link href={`${managePath(event)}/edit`} className="btn-primary btn-sm">{t("Set new date")}</Link>}
+      {manages && state === "postponed" && !over && <button type="button" className="btn-ghost btn-sm" disabled={actions.busy} onClick={actions.resume}>{t("Undo postponement")}</button>}
+      {manages && state === "cancelled" && !over && <button type="button" className="btn-ghost btn-sm" disabled={actions.busy} onClick={actions.resume}>{t("Undo cancellation")}</button>}
       <span className="ml-auto"><Updated at={refreshedAt} onRefresh={onRefresh} /></span>
       {actions.error && <div role="alert" className="notice-bad w-full">{actions.error}</div>}
     </section>

@@ -5,6 +5,8 @@ import { api } from "@/app/lib/api";
 import { getSession } from "@/app/lib/session";
 import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
+import NoAccess from "@/app/components/NoAccess";
+import { can } from "@/app/lib/rights";
 import Tile from "@/app/components/Tile";
 import Pager from "@/app/components/Pager";
 import RowList from "@/app/components/RowList";
@@ -41,7 +43,7 @@ function Approvals({ organisers, onApprove, onOpen }) {
             </div>
             <div className="flex gap-2">
               <button type="button" className="btn-ghost btn-sm" aria-label={t("Details of {email}", { email: o.email })} onClick={() => onOpen(o)}>{t("Details")}</button>
-              <button type="button" className="btn-primary btn-sm" aria-label={t("Approve {email}", { email: o.email })} onClick={() => onApprove(o)}>{t("Approve")}</button>
+              {onApprove && <button type="button" className="btn-primary btn-sm" aria-label={t("Approve {email}", { email: o.email })} onClick={() => onApprove(o)}>{t("Approve")}</button>}
             </div>
           </li>
         ))}
@@ -51,16 +53,16 @@ function Approvals({ organisers, onApprove, onOpen }) {
 }
 
 const number = (value) => <span className="tabular-nums">{value}</span>;
-const columns = (t) => [
+const columns = (t, money) => [
   { head: t("Status"), cell: (o) => <span className={STATUS[statusOf(o)].chip}>{t(STATUS[statusOf(o)].label)}</span> },
   { head: t("Events"), cell: (o) => number(o.events) },
   { head: t("Paid tickets"), cell: (o) => <>{number(o.paid ?? 0)}{o.complimentary > 0 && <div className="text-xs text-muted">{t.n(o.complimentary, "+{count} free", "+{count} free")}</div>}</> },
-  { head: t("Revenue"), cell: (o) => number(revenueText(o.revenue, t)) },
+  money && { head: t("Revenue"), cell: (o) => number(revenueText(o.revenue, t)) },
   { head: t("Joined"), cell: (o) => <span className="text-ink-soft">{joined(o, t)}</span> },
-];
+].filter(Boolean);
 
 /** The organisers: search and filter once there are enough to need them, ten to a page, each opening on a click. */
-function Organisers({ organisers, onOpen }) {
+function Organisers({ organisers, onOpen, money }) {
   const t = useT();
   const [text, setText] = useState("");
   const [show, setShow] = useState("");
@@ -91,7 +93,7 @@ function Organisers({ organisers, onOpen }) {
           nameOf={(o) => o.email}
           openLabel={(o) => t("Manage {name}", { name: nameOf(o) })}
           onOpen={onOpen}
-          grid="lg:grid-cols-[minmax(0,2fr)_7rem_4rem_6rem_minmax(0,1fr)_6.5rem_1.5rem]"
+          grid={money ? "lg:grid-cols-[minmax(0,2fr)_7rem_4rem_6rem_minmax(0,1fr)_6.5rem_1.5rem]" : "lg:grid-cols-[minmax(0,2fr)_7rem_4rem_6rem_6.5rem_1.5rem]"}
           lead={{
             head: t("Organisation"),
             title: nameOf,
@@ -102,7 +104,7 @@ function Organisers({ organisers, onOpen }) {
               </>
             ),
           }}
-          columns={columns(t)}
+          columns={columns(t, money)}
         />
       )}
       <Pager {...page} onPage={page.setPage} />
@@ -130,8 +132,9 @@ export default function Platform() {
     return overview;
   }
   useEffect(() => {
-    setUser(getSession()?.user || null);
-    load();
+    const viewer = getSession()?.user || null;
+    setUser(viewer);
+    if (viewer?.role !== "platform" || can(viewer, "organisers.view")) load();
   }, []);
 
   async function setStatus(account, status) {
@@ -152,7 +155,8 @@ export default function Platform() {
 
   const open = (account) => { setNotice(null); setOpenId(account._id); };
 
-  if (user && user.role !== "admin") {
+  if (user?.role === "platform" && !can(user, "organisers.view")) return <NoAccess user={user} />;
+  if (user && user.role !== "platform" && !can(user, "organisers.view")) {
     return (
       <Message title={t("Admins only")} text={t("This page is for platform admins.")}>
         <Link href="/organiser" className="btn-primary">{t("Events")}</Link>
@@ -164,11 +168,13 @@ export default function Platform() {
 
   const { totals, organisers, recentEvents } = data;
   const opened = organisers.find((o) => o._id === openId);
+  const manages = can(user, "organisers.manage");
+  const money = totals.revenue !== undefined; // left out for someone not given it
   return (
     <main className="page py-9 space-y-6">
       <h1 className="page-title">{t("Overview")}</h1>
       {notice && <div role="status" className="notice-ok">{notice}</div>}
-      <Approvals organisers={organisers} onApprove={approve} onOpen={open} />
+      <Approvals organisers={organisers} onApprove={manages ? approve : undefined} onOpen={open} />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Tile label={t("Organisers")} value={totals.organisers} />
         <Tile label={t("Waiting for approval")} value={totals.pending ?? 0} />
@@ -176,7 +182,7 @@ export default function Platform() {
         <Tile label={t("On sale now")} value={onSale ?? "—"} />
         <Tile label={t("Paid tickets")} value={t.num(totals.paid)} />
         <Tile label={t("Complimentary tickets")} value={t.num(totals.complimentary ?? 0)} />
-        {(totals.revenue || []).length === 0 ? (
+        {!money ? null : totals.revenue.length === 0 ? (
           <Tile label={t("Revenue")} value="0" />
         ) : (
           totals.revenue.map((r) => (
@@ -186,11 +192,14 @@ export default function Platform() {
         <Tile className="col-span-2 sm:col-span-1" label={t("Checked in")} value={t.num(totals.consumed)} />
       </div>
 
-      <Organisers organisers={organisers} onOpen={open} />
+      <Organisers organisers={organisers} onOpen={open} money={money} />
       {opened && (
         <OrganiserPanel
           key={opened._id}
           account={opened}
+          manages={manages}
+          contact={can(user, "organisers.manage") && user.role !== "platform"}
+          money={money}
           onClose={() => setOpenId(null)}
           onStatus={setStatus}
           onSaved={async (message) => { await load(); setOpenId(null); setNotice(message); }}
@@ -201,13 +210,13 @@ export default function Platform() {
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="section-title">{t("Recent events")}</h2>
-          <Link href="/organiser" className="link text-sm">{t("All events")}</Link>
+          {can(user, "events.view") && <Link href="/organiser" className="link text-sm">{t("All events")}</Link>}
         </div>
         <div className="card divide-y divide-mist">
           {recentEvents.slice(0, RECENT).map((e) => (
             <div key={e._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
               <div>
-                <Link href={managePath(e)} className="font-medium hover:text-brand">{e.title}</Link>
+                {can(user, "events.view") ? <Link href={managePath(e)} className="font-medium hover:text-brand">{e.title}</Link> : <span className="font-medium">{e.title}</span>}
                 <div className="text-ink-soft">{t.date(e.date)} · {e.location} · {e.owner?.organisation || e.owner?.email || t("no owner")}</div>
               </div>
               <div className="flex items-center gap-2">

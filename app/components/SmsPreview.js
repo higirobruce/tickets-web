@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import Modal from "./Modal";
 import { useConfirm } from "./Confirm";
+import useUser from "../hooks/useUser";
+import { may } from "../lib/rights";
 import { api } from "../lib/api";
 import { validEmail } from "../lib/email";
 import PhoneField from "./PhoneField";
@@ -80,6 +82,7 @@ function Bubble({ text, link }) {
  */
 export default function SmsPreview({ event, ticket, onClose, onResent }) {
   const t = useT();
+  const resends = may(useUser(), "attendees.manage");
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [other, setOther] = useState("");
@@ -225,7 +228,7 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
               <p className={`text-xs ${data.status === "sent" ? "text-ink-soft" : "text-warn"}`}>{t(STATUS[data.status] || STATUS.sent)}</p>
             )}
 
-            <form onSubmit={resend} aria-label={t("Send the SMS again")} className="space-y-2 rounded-[var(--radius-control)] ring-1 ring-mist p-3">
+            {resends && <form onSubmit={resend} aria-label={t("Send the SMS again")} className="space-y-2 rounded-[var(--radius-control)] ring-1 ring-mist p-3">
               <label htmlFor="resend-tel" className="label !mb-0">{t("Send it again")}</label>
               <PhoneField
                 id="resend-tel"
@@ -242,13 +245,13 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
               <button type="submit" className="btn-secondary btn-sm" disabled={sending || data.resends >= 5}>
                 {sending ? t("Sending...") : other.trim() ? t("Send to this number") : t("Send SMS again")}
               </button>
-            </form>
+            </form>}
 
             {data.email && (
               <form onSubmit={resendEmail} aria-label={t("Send the email again")} className="space-y-2 rounded-[var(--radius-control)] ring-1 ring-mist p-3">
                 <label htmlFor="resend-mail" className="label !mb-0">{t("Email")}</label>
                 <p className={`text-xs ${data.email.status === "failed" ? "text-bad" : data.email.status === "sent" ? "text-ink-soft" : "text-warn"}`}>{emailLine(t, data.email)}</p>
-                {data.email.configured && (
+                {resends && data.email.configured && (
                   <>
                     <input id="resend-mail" type="email" className="input" placeholder={data.email.to ? t("Same address, or type another") : t("Type the email address")} value={mailTo} onChange={(e) => setMailTo(e.target.value)} autoComplete="off" disabled={mailBusy || data.email.resends >= data.email.maxResends} />
                     <p className="text-xs text-ink-soft">

@@ -15,6 +15,8 @@ import useServerList from "../hooks/useServerList";
 import { api } from "../lib/api";
 import { validEmail } from "../lib/email";
 import { getSession, onSessionChange } from "../lib/session";
+import NoAccess from "../components/NoAccess";
+import { can, isPlatform } from "../lib/rights";
 import { MAX_TICKETS, saleState } from "../lib/events";
 import { localNumber, isMobile, MOBILE_HINT, COUNTRY_CODE } from "../lib/phone";
 import { msg } from "../lib/i18n/core";
@@ -342,7 +344,7 @@ function Desk({ user }) {
 
   return (
     <main className="page py-7 space-y-5">
-      {user.role === "admin" && <Breadcrumb items={[[t("Payments"), "/admin/payments"], [t("Merchant payments")]]} />}
+      {can(user, "payments.view") && <Breadcrumb items={[[t("Payments"), "/admin/payments"], [t("Merchant payments")]]} />}
       <div className="space-y-1 max-w-3xl">
         <h1 className="page-title">{t("Merchant payments")}</h1>
         <p className="text-sm text-ink-soft">
@@ -402,7 +404,7 @@ function Desk({ user }) {
         mine ? <Register merchants={mine.merchants} isAdmin={!agent} kept={lastSale} onDone={recorded} />
           : mineError ? <div role="alert" className="notice-bad">{mineError}</div> : <Loader />
       )}
-      {tab === "done" && <Done isAdmin={user.role === "admin"} active />}
+      {tab === "done" && <Done isAdmin={can(user, "revenue")} active />}
     </main>
   );
 }
@@ -427,7 +429,8 @@ export default function AgentPage() {
       </AuthShell>
     );
   }
-  if (user.role !== "agent" && user.role !== "admin") {
+  if (user.role === "platform" && !can(user, "desk")) return <NoAccess user={user} />;
+  if (user.role !== "agent" && !isPlatform(user)) {
     return (
       <Message title={t("Agents only")} text={t("This page is for agents who confirm merchant code payments.")}>
         <Link href="/" className="btn-primary">{t("Back to events")}</Link>

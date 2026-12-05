@@ -7,6 +7,7 @@ import { ChevronRightIcon } from "@heroicons/react/24/outline";
  *
  * `lead` ({ head, media, title, under }) names the row; `columns` are { head, cell, wide }. `grid` holds the
  * wide screen's columns and `stack` the in-between ones, both written out in full so Tailwind sees them.
+ * Without `onOpen` the rows are only to be read.
  */
 export default function RowList({ rows, lead, columns, grid, stack = "grid-cols-2 sm:grid-cols-3", nameOf, openLabel, onOpen, dim, flush = false }) {
   return (
@@ -22,7 +23,11 @@ export default function RowList({ rows, lead, columns, grid, stack = "grid-cols-
               {lead.media?.(row)}
               <div className="min-w-0">
                 {/* The button stretches over the whole row, so any part of it opens the row. */}
-                <button type="button" aria-label={openLabel(row)} onClick={() => onOpen(row)} className="block max-w-full truncate text-left font-semibold cursor-pointer after:absolute after:inset-0">{lead.title(row)}</button>
+                {onOpen ? (
+                  <button type="button" aria-label={openLabel(row)} onClick={() => onOpen(row)} className="block max-w-full truncate text-left font-semibold cursor-pointer after:absolute after:inset-0">{lead.title(row)}</button>
+                ) : (
+                  <div className="truncate font-semibold">{lead.title(row)}</div>
+                )}
                 {lead.under?.(row)}
               </div>
             </div>
@@ -32,7 +37,7 @@ export default function RowList({ rows, lead, columns, grid, stack = "grid-cols-
                 {c.cell(row)}
               </div>
             ))}
-            <ChevronRightIcon aria-hidden="true" className="absolute right-4 top-6 size-5 text-muted lg:static" />
+            {onOpen ? <ChevronRightIcon aria-hidden="true" className="absolute right-4 top-6 size-5 text-muted lg:static" /> : <span className="hidden lg:block" />}
           </article>
         ))}
       </div>

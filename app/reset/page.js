@@ -13,6 +13,7 @@ function ResetForm() {
   const params = useSearchParams();
   const router = useRouter();
   const token = params.get("token");
+  const invited = Boolean(token) && params.get("invite") === "1"; // someone setting up a new account
   const [email, setEmail] = useState(params.get("email") || "");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
@@ -51,7 +52,8 @@ function ResetForm() {
 
   return (
     <form onSubmit={submit} className="card p-6 sm:p-8 space-y-4 w-full max-w-md">
-      <h1 className="font-display font-medium text-2xl">{t("Choose a new password")}</h1>
+      <h1 className="font-display font-medium text-2xl">{invited ? t("Choose your password") : t("Choose a new password")}</h1>
+      {invited && <p className="text-sm text-ink-soft">{t("You have been added to TikEventz. Choose a password to log in with.")}</p>}
       {!token && (
         <>
           <div>
@@ -65,7 +67,7 @@ function ResetForm() {
         </>
       )}
       <div>
-        <label htmlFor="password" className="label">{t("New password")}</label>
+        <label htmlFor="password" className="label">{invited ? t("Password") : t("New password")}</label>
         <input id="password" type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required minLength={6} />
       </div>
       {state.error && <div role="alert" className="notice-bad">{state.error}</div>}

@@ -3,18 +3,21 @@ import Link from "next/link";
 import { useT } from "../lib/i18n/client";
 import { managePath, priceText } from "../lib/events";
 import { packageRows } from "./EventOverview";
+import useUser from "../hooks/useUser";
+import { may } from "../lib/rights";
 
 /** What is on sale for the event, and how much of each is left. Changes are made on the edit screen. */
 export default function EventPackages({ event, byPackage }) {
   const t = useT();
   const packages = event.packages || [];
+  const user = useUser();
   // The server keeps a running count only where there is a limit; for the others, count the tickets issued.
   const issued = new Map(packageRows(event, byPackage).map((r) => [r.id, r.paid + r.complimentary]));
   return (
     <section aria-label={t("Packages")} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="section-title">{t("Ticket packages")}</h2>
-        <Link href={`${managePath(event)}/edit`} className="btn-ghost btn-sm">{t("Edit packages")}</Link>
+        {may(user, "events.manage") && <Link href={`${managePath(event)}/edit`} className="btn-ghost btn-sm">{t("Edit packages")}</Link>}
       </div>
       {packages.length === 0 ? (
         <div className="card p-6 text-sm text-ink-soft">{t("This event has no ticket packages yet.")}</div>

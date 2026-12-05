@@ -76,7 +76,7 @@ function Added({ person, onAnother, onClose }) {
 }
 
 /** Adds a gate account or an agent a step at a time: who they are, where an agent sits, then their events. */
-export default function AddPerson({ role: startRole, isAdmin, events, desk, onAdded, onClose }) {
+export default function AddPerson({ role: startRole, kinds, isAdmin, events, desk, onAdded, onClose }) {
   const t = useT();
   const [role, setRole] = useState(startRole);
   const [form, setForm] = useState(EMPTY);
@@ -151,9 +151,9 @@ export default function AddPerson({ role: startRole, isAdmin, events, desk, onAd
         <form id="add-person" aria-label={t("Add a person")} noValidate onSubmit={next} className="space-y-4">
           {at === "account" && (
             <>
-              {isAdmin && (
+              {kinds.length > 1 && (
                 <div role="radiogroup" aria-label={t("Account type")} className="grid gap-2 sm:grid-cols-2">
-                  {Object.entries(ROLES).map(([id, r]) => (
+                  {Object.entries(ROLES).filter(([id]) => kinds.includes(id)).map(([id, r]) => (
                     <Choice key={id} name="account-type" checked={role === id} onChange={() => setRole(id)} title={t(r.name)} text={t(r.does)} />
                   ))}
                 </div>

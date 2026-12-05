@@ -2,9 +2,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/app/lib/api";
-import { getSession } from "@/app/lib/session";
 import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
+import NoAccess from "@/app/components/NoAccess";
+import useUser from "@/app/hooks/useUser";
+import { can, isPlatform } from "@/app/lib/rights";
 import Modal from "@/app/components/Modal";
 import Pager from "@/app/components/Pager";
 import RowList from "@/app/components/RowList";
@@ -138,7 +140,7 @@ function RecordDialog({ kind, row, onClose, onDone }) {
   );
 }
 
-function Records({ kind }) {
+function Records({ kind, manages }) {
   const t = useT();
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
@@ -161,7 +163,7 @@ function Records({ kind }) {
     <section aria-label={t(kind.title)} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="section-title">{t(kind.title)}</h2>
-        <button type="button" className="btn-primary btn-sm" onClick={() => open("new")}>{t(kind.add)}</button>
+        {manages && <button type="button" className="btn-primary btn-sm" onClick={() => open("new")}>{t(kind.add)}</button>}
       </div>
       {notice && <div role="status" className="notice-ok">{notice}</div>}
       {error && <div role="alert" className="notice-bad">{error}</div>}
@@ -181,7 +183,7 @@ function Records({ kind }) {
               rows={page.rows}
               nameOf={(row) => row[first]}
               openLabel={(row) => t("Manage {name}", { name: row[first] })}
-              onOpen={open}
+              onOpen={manages ? open : undefined}
               grid="lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_8rem_1.5rem]"
               stack="grid-cols-1 sm:grid-cols-2"
               lead={{ head: t(kind.fields[0][2]), title: (row) => row[first] }}
@@ -204,11 +206,11 @@ function Records({ kind }) {
 /** Where the platform admin keeps the merchant codes buyers pay to and the points of sale agents work at. */
 export default function MerchantsPage() {
   const t = useT();
-  const [user, setUser] = useState(undefined);
-  useEffect(() => setUser(getSession()?.user || null), []);
+  const user = useUser();
 
   if (user === undefined) return null;
-  if (user?.role !== "admin") {
+  if (user?.role === "platform" && !can(user, "merchants.view")) return <NoAccess user={user} />;
+  if (!isPlatform(user)) {
     return (
       <Message title={t("Admins only")} text={t("Merchants and points of sale are managed by platform admins.")}>
         <Link href={user ? "/organiser" : "/admin"} className="btn-primary">{user ? t("My events") : t("Log in")}</Link>
@@ -220,10 +222,12 @@ export default function MerchantsPage() {
       <div className="space-y-1">
         <h1 className="page-title">{t("Merchants")}</h1>
         <p className="text-sm text-ink-soft">
-          {t("The merchant codes buyers pay to, and the points of sale your agents work at. Give them to agents on the {page} page.", { page: <Link href="/organiser/staff" className="link">{t("Team")}</Link> })}
+          {can(user, "team.view")
+            ? t("The merchant codes buyers pay to, and the points of sale your agents work at. Give them to agents on the {page} page.", { page: <Link href="/organiser/staff" className="link">{t("Team")}</Link> })
+            : t("The merchant codes buyers pay to, and the points of sale your agents work at.")}
         </p>
       </div>
-      {KINDS.map((kind) => <Records key={kind.path} kind={kind} />)}
+      {KINDS.map((kind) => <Records key={kind.path} kind={kind} manages={can(user, "merchants.manage")} />)}
     </main>
   );
 }

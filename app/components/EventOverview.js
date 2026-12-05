@@ -79,16 +79,18 @@ function TicketsByPackage({ rows }) {
 /** The figures of one event: totals, revenue and tickets by package, and the same as a table. */
 export default function EventOverview({ event, totals, byPackage }) {
   const t = useT();
+  // The server leaves money out altogether for someone not given it, which is not the same as none sold.
+  const money = totals.revenue !== undefined;
   const revenue = totals.revenue || [];
   const rows = packageRows(event, byPackage);
   const checked = totals.tickets > 0 ? Math.round((totals.consumed / totals.tickets) * 100) : 0;
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className={`grid grid-cols-2 gap-4 ${money ? "md:grid-cols-3 lg:grid-cols-5" : "md:grid-cols-4"}`}>
         <Tile label={t("Paid tickets")} value={t.num(totals.paid)} hint={t("Online or by merchant code")} />
         <Tile label={t("Complimentary")} value={t.num(totals.complimentary)} hint={t("Guests, press, sponsors")} />
-        {revenue.length === 0 ? (
+        {!money ? null : revenue.length === 0 ? (
           <Tile label={t("Revenue")} value="0" hint={t("No paid tickets yet")} className="col-span-2 md:col-span-1" />
         ) : (
           revenue.map((r) => (
@@ -111,8 +113,8 @@ export default function EventOverview({ event, totals, byPackage }) {
 
       {rows.length > 0 && (
         <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <RevenueByPackage rows={rows} />
+          <div className={`grid gap-4 ${money ? "lg:grid-cols-2" : ""}`}>
+            {money && <RevenueByPackage rows={rows} />}
             <TicketsByPackage rows={rows} />
           </div>
           <div className="card overflow-x-auto">
@@ -124,7 +126,7 @@ export default function EventOverview({ event, totals, byPackage }) {
                   <th className="num">{t("Paid")}</th>
                   <th className="num">{t("Free")}</th>
                   <th className="num">{t("Checked in")}</th>
-                  <th className="num">{t("Revenue")}</th>
+                  {money && <th className="num">{t("Revenue")}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -135,7 +137,7 @@ export default function EventOverview({ event, totals, byPackage }) {
                     <td className="num">{t.num(r.paid)}</td>
                     <td className="num">{t.num(r.complimentary)}</td>
                     <td className="num">{t.num(r.consumed)}</td>
-                    <td className="num font-semibold">{t.num(r.revenue)} {r.currency}</td>
+                    {money && <td className="num font-semibold">{t.num(r.revenue)} {r.currency}</td>}
                   </tr>
                 ))}
               </tbody>

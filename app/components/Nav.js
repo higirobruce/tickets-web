@@ -3,7 +3,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Bars3Icon, ViewfinderCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import { clearSession, getSession, onSessionChange } from "../lib/session";
+import { clearSession, getSession, onSessionChange, refreshRights } from "../lib/session";
+import { can, isPlatform } from "../lib/rights";
 import Logo from "./Logo";
 import AccountMenu, { AccountSection } from "./AccountMenu";
 import LanguageSwitch from "./LanguageSwitch";
@@ -12,7 +13,7 @@ import { useT } from "../lib/i18n/client";
 
 /**
  * Each account sees what is its own. Only visitors get the public list of events; the platform admin gets
- * the management links, organisers their events and team, gate staff only the scanner, agents only their
+ * the management links (a platform user only the ones they were given), organisers their events and team, gate staff only the scanner, agents only their
  * desk. `scan` adds the "Scan tickets" button. A link is current on its own page and, unless `exact`,
  * the pages below it; `also` names other places that belong to it.
  */
@@ -30,17 +31,19 @@ function menuFor(user) {
   if (user.role === "agent") return { links: [{ href: "/agent", label: msg("Merchant payments") }] };
   const events = { href: "/organiser", label: msg("Events"), exact: true, also: ["/organiser/events"] };
   const team = { href: "/organiser/staff", label: msg("Team") };
-  if (user.role !== "admin") return { links: [events, team], scan: true };
+  if (!isPlatform(user)) return { links: [events, team], scan: true };
+  const payments = can(user, "payments.view");
   return {
     links: [
-      { href: "/admin/platform", label: msg("Overview") },
-      events,
+      can(user, "organisers.view") && { href: "/admin/platform", label: msg("Overview") },
+      can(user, "events.view") && events,
       // Merchant payments are reached from the Payments page, so they belong to it.
-      { href: "/admin/payments", label: msg("Payments"), also: ["/agent"] },
-      team,
-      { href: "/admin/merchants", label: msg("Merchants") },
-    ],
-    scan: true,
+      payments && { href: "/admin/payments", label: msg("Payments"), also: ["/agent"] },
+      !payments && can(user, "desk") && { href: "/agent", label: msg("Merchant payments") },
+      can(user, "team.view") && team,
+      can(user, "merchants.view") && { href: "/admin/merchants", label: msg("Merchants") },
+    ].filter(Boolean),
+    scan: can(user, "scan"),
   };
 }
 
@@ -54,7 +57,7 @@ function layoutFor(user, french) {
   const lg = { row: "hidden lg:flex", toggle: "lg:hidden" };
   const xl = { row: "hidden xl:flex", toggle: "xl:hidden" };
   if (!user) return french ? md : sm;
-  if (user.role === "admin") return french ? xl : lg;
+  if (isPlatform(user)) return french ? xl : lg;
   return french && user.role === "organiser" ? lg : md;
 }
 
@@ -73,6 +76,8 @@ export default function Nav() {
   }, []);
 
   useEffect(() => setOpen(false), [pathname]);
+  // A full admin may have changed what this person was given since they logged in.
+  useEffect(() => { refreshRights(); }, [pathname]);
 
   const { links, scan } = menuFor(user);
   const layout = layoutFor(user, t.lang === "fr");

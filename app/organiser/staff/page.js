@@ -9,15 +9,20 @@ import Pager from "@/app/components/Pager";
 import PeopleList from "@/app/components/team/PeopleList";
 import PersonPanel from "@/app/components/team/PersonPanel";
 import AddPerson from "@/app/components/team/AddPerson";
+import PlatformUsers from "@/app/components/team/PlatformUsers";
+import { can, isFullAdmin, isPlatform } from "@/app/lib/rights";
 import { merchantLabel } from "@/app/components/team/access";
 import usePage from "@/app/hooks/usePage";
 import { msg } from "@/app/lib/i18n/core";
 import { useT } from "@/app/lib/i18n/client";
 
-const TABS = [["staff", msg("Gate staff")], ["agent", msg("Agents")]];
+const TABS = [["staff", msg("Gate staff")], ["agent", msg("Agents")], ["platform", msg("Platform users")]];
 const TOOLS_FROM = 7; // below this many people, the list needs no search
 
-/** Gate staff for an organiser; gate staff and sales agents for the platform admin. Each works only on chosen events. */
+/**
+ * Gate staff for an organiser; gate staff and sales agents for the platform, each working only on chosen
+ * events. Full admins also keep the platform's own users here.
+ */
 export default function TeamPage() {
   const t = useT();
   const [user, setUser] = useState(null);
@@ -30,14 +35,20 @@ export default function TeamPage() {
   const [text, setText] = useState("");
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState(null);
-  const isAdmin = user?.role === "admin";
+  const [platform, setPlatform] = useState([]); // platform users, for full admins
+  const isAdmin = isPlatform(user); // the whole platform's team, not one organiser's
+  const full = isFullAdmin(user);
+  // Adding or changing an account sets its password, so a platform user also needs the right to what it does.
+  const manages = (kind) => user?.role !== "platform" || (can(user, "team.manage") && can(user, kind === "agent" ? "desk" : "scan"));
+  const kinds = isAdmin ? ["staff", "agent"].filter(manages) : ["staff"];
 
   function load() {
-    // Only admins have agents, so only they are asked for what agents can be given.
-    const admin = getSession()?.user?.role === "admin";
-    const read = (path) => (admin ? api.get(path) : []);
-    return Promise.all([api.get("/users/staff"), api.get("/events/mine"), read("/admin/merchants"), read("/admin/points-of-sale")])
-      .then(([team, list, merchants, places]) => {
+    // Only the platform has agents, so only it is asked for what agents can be given.
+    const viewer = getSession()?.user;
+    const read = (path, allowed) => (allowed ? api.get(path) : []);
+    return Promise.all([api.get("/users/staff"), api.get("/events/mine"), read("/admin/merchants", isPlatform(viewer)), read("/admin/points-of-sale", isPlatform(viewer)), read("/admin/platform-users", isFullAdmin(viewer))])
+      .then(([team, list, merchants, places, own]) => {
+        setPlatform(own);
         setDesk({ merchants, places });
         setMembers(team);
         setEvents([...list].sort((a, b) => new Date(a.date) - new Date(b.date)));
@@ -50,7 +61,8 @@ export default function TeamPage() {
     load();
   }, []);
 
-  const role = isAdmin ? tab : "staff";
+  const role = isAdmin && (tab !== "platform" || full) ? tab : "staff";
+  const own = role === "platform";
   const all = (members || []).filter((m) => m.role === role);
   const needle = text.trim().toLowerCase();
   const words = (m) => [m.firstName, m.lastName, m.email, m.organiserName, desk.places.find((p) => p._id === m.pointOfSale)?.name, ...desk.merchants.filter((x) => m.merchants?.includes(x._id)).map(merchantLabel)];
@@ -58,12 +70,14 @@ export default function TeamPage() {
   const page = usePage(found, 10, `${role}|${needle}`);
   const opened = members?.find((m) => m._id === openId);
   const choose = (id) => { setTab(id); setText(""); setNotice(null); };
-  const addButton = (
+  const addButton = (own || manages(role)) && (
     <button type="button" className="btn-primary" disabled={!members} onClick={() => { setNotice(null); setAdding(true); }}>
       <PlusIcon aria-hidden="true" className="size-4" />
-      {t("Add team")}
+      {own ? t("Add platform user") : t("Add team")}
     </button>
   );
+  const count = (id) => (id === "platform" ? platform.length : members.filter((m) => m.role === id).length);
+  const linked = (allowed, href, text) => (allowed ? <Link href={href} className="link">{text}</Link> : text);
 
   return (
     <main className="page py-9 space-y-6">
@@ -71,10 +85,12 @@ export default function TeamPage() {
         <div className="space-y-1">
           <h1 className="page-title">{t("Team")}</h1>
           <p className="text-sm text-ink-soft">
-            {role === "agent" ? (
-              t("Agents confirm payments to their merchant codes. Manage codes and points of sale on {page}.", { page: <Link href="/admin/merchants" className="link">{t("Merchants")}</Link> })
+            {own ? (
+              t("People who work for the platform. Each can see and do only what you choose.")
+            ) : role === "agent" ? (
+              t("Agents confirm payments to their merchant codes. Manage codes and points of sale on {page}.", { page: linked(!isAdmin || can(user, "merchants.view"), "/admin/merchants", t("Merchants")) })
             ) : (
-              t("Gate staff admit tickets at {page}, only on the events you choose for them.", { page: <Link href="/scan" className="link">/scan</Link> })
+              t("Gate staff admit tickets at {page}, only on the events you choose for them.", { page: linked(!isAdmin || can(user, "scan"), "/scan", "/scan") })
             )}
           </p>
         </div>
@@ -83,10 +99,10 @@ export default function TeamPage() {
 
       {isAdmin && (
         <div role="tablist" aria-label={t("Team")} className="tabs">
-          {TABS.map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} className="tab" onClick={() => choose(id)}>
+          {TABS.filter(([id]) => id !== "platform" || full).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={role === id} className="tab" onClick={() => choose(id)}>
               {t(label)}
-              {members && <span className="ml-2 rounded-full bg-mist px-2 py-0.5 text-xs tabular-nums text-ink-soft">{members.filter((m) => m.role === id).length}</span>}
+              {members && <span className="ml-2 rounded-full bg-mist px-2 py-0.5 text-xs tabular-nums text-ink-soft">{count(id)}</span>}
             </button>
           ))}
         </div>
@@ -96,7 +112,13 @@ export default function TeamPage() {
       {error && <div role="alert" className="notice-bad">{error} <button type="button" className="link cursor-pointer" onClick={load}>{t("Try again")}</button></div>}
       {!members && !error && <Loader />}
 
-      {members && (
+      {members && own && (
+        <section aria-label={t("Platform users")} className="space-y-3">
+          <PlatformUsers people={platform} adding={adding} onAdd={() => { setNotice(null); setAdding(true); }} onCloseAdd={() => setAdding(false)} onChanged={load} onNotice={setNotice} />
+        </section>
+      )}
+
+      {members && !own && (
         <section aria-label={t(TABS.find(([id]) => id === role)[1])} className="space-y-3">
           {all.length >= TOOLS_FROM && (
             <div className="relative max-w-md">
@@ -114,15 +136,15 @@ export default function TeamPage() {
             <div className="card p-6 text-sm text-ink-soft">{t("No one here matches.")} <button type="button" className="link cursor-pointer" onClick={() => setText("")}>{t("Show everyone")}</button></div>
           ) : (
             <>
-              <PeopleList role={role} people={page.rows} events={events} desk={desk} isAdmin={isAdmin} onOpen={(m) => { setNotice(null); setOpenId(m._id); }} />
+              <PeopleList role={role} people={page.rows} events={events} desk={desk} isAdmin={isAdmin} onOpen={manages(role) ? (m) => { setNotice(null); setOpenId(m._id); } : undefined} />
               <Pager {...page} onPage={page.setPage} />
             </>
           )}
         </section>
       )}
 
-      {adding && (
-        <AddPerson role={role} isAdmin={isAdmin} events={events} desk={desk} onClose={() => setAdding(false)} onAdded={async (added) => { setTab(added); setText(""); await load(); }} />
+      {adding && !own && (
+        <AddPerson role={role} kinds={kinds} isAdmin={isAdmin} events={events} desk={desk} onClose={() => setAdding(false)} onAdded={async (added) => { setTab(added); setText(""); await load(); }} />
       )}
       {opened && (
         <PersonPanel

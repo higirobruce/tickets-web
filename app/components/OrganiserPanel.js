@@ -20,9 +20,10 @@ function Figure({ label, value }) {
 
 /**
  * One organiser, beside the list: their figures, their details to correct, and whether they may log in.
- * Passwords and roles are handled elsewhere.
+ * Passwords and roles are handled elsewhere. `manages` allows changes at all; `contact` the email and phone
+ * too, which a password can be reset through, so they stay with full admins.
  */
-export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) {
+export default function OrganiserPanel({ account, onClose, onSaved, onStatus, manages = true, contact = true, money = true }) {
   const t = useT();
   const start = {
     organisation: account.organisation || "",
@@ -62,7 +63,7 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) 
       body.phoneNumber = number ? { countryCode: number.code, phone: number.local } : null;
     }
     const email = form.email.trim();
-    if (email.toLowerCase() !== (account.email || "").toLowerCase() && (await ask({ title: t("Change their login to {email}?", { email }), text: t("They log in with the new email from now on. Their password stays the same."), action: t("Change email"), back: t("Keep editing") })) === null) return;
+    if (contact && email.toLowerCase() !== (account.email || "").toLowerCase() && (await ask({ title: t("Change their login to {email}?", { email }), text: t("They log in with the new email from now on. Their password stays the same."), action: t("Change email"), back: t("Keep editing") })) === null) return;
     setSaving(true);
     try {
       await api.put(`/admin/users/${account._id}/profile`, body);
@@ -101,8 +102,8 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) 
         footer={
           <>
             {error && <div role="alert" className="notice-bad w-full">{error}</div>}
-            <button type="button" className="btn-ghost" onClick={leave}>{t("Cancel")}</button>
-            <button type="submit" form="organiser-details" className="btn-primary" disabled={saving || !changed}>{saving ? t("Saving...") : t("Save changes")}</button>
+            <button type="button" className="btn-ghost" onClick={leave}>{manages ? t("Cancel") : t("Close")}</button>
+            {manages && <button type="submit" form="organiser-details" className="btn-primary" disabled={saving || !changed}>{saving ? t("Saving...") : t("Save changes")}</button>}
           </>
         }
       >
@@ -114,12 +115,13 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) 
           <Figure label={t("Events")} value={account.events} />
           <Figure label={t("Paid")} value={account.paid ?? 0} />
           <Figure label={t("Free")} value={account.complimentary ?? 0} />
-          <div className="col-span-3"><Figure label={t("Revenue")} value={revenueText(account.revenue, t)} /></div>
+          {money && <div className="col-span-3"><Figure label={t("Revenue")} value={revenueText(account.revenue, t)} /></div>}
         </dl>
 
         <section aria-label={t("Details")} className="space-y-3 border-b border-hair pb-6 pt-2">
           <h3 className="font-semibold text-[15px]">{t("Details")}</h3>
-          <form id="organiser-details" onSubmit={save} noValidate className="space-y-3">
+          <form id="organiser-details" onSubmit={save} noValidate>
+            <fieldset disabled={!manages} className="space-y-3 disabled:opacity-70">
             <div>
               <label htmlFor="o-organisation" className="label">{t("Organisation or promoter name")}</label>
               <input id="o-organisation" className="input" value={form.organisation} onChange={set("organisation")} maxLength={100} />
@@ -136,19 +138,21 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) 
             </div>
             <div>
               <label htmlFor="o-email" className="label">{t("Email (their username)")}</label>
-              <input id="o-email" type="email" className="input" value={form.email} onChange={set("email")} autoComplete="off" />
+              <input id="o-email" type="email" className="input disabled:bg-head" value={form.email} onChange={set("email")} autoComplete="off" disabled={!contact} />
               {form.email.trim().toLowerCase() !== (account.email || "").toLowerCase() && (
                 <p role="status" className="notice-warn mt-2">{t("They will log in with the new email from now on. Their password stays the same.")}</p>
               )}
             </div>
             <div>
               <label htmlFor="o-phone" className="label">{t("Phone (optional)")}</label>
-              <PhoneField id="o-phone" phone={phone} />
+              <PhoneField id="o-phone" phone={phone} disabled={!contact} />
+              {manages && !contact && <p className="mt-1.5 text-xs text-muted">{t("Only a full admin can change the email or phone number.")}</p>}
             </div>
+            </fieldset>
           </form>
         </section>
 
-        <section aria-label={t("Account")} className="space-y-3">
+        {manages && <section aria-label={t("Account")} className="space-y-3">
           <h3 className="font-semibold text-[15px]">{t("Account")}</h3>
           {status !== "active" && (
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -162,7 +166,7 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) 
               <button type="button" className="btn-ghost btn-sm !text-bad !ring-bad/40 hover:!bg-bad-soft" onClick={() => changeStatus("deactivated")}>{t("Deactivate")}</button>
             </div>
           )}
-        </section>
+        </section>}
       </Modal>
       {asking}
     </>

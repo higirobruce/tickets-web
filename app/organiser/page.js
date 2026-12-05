@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { MagnifyingGlassIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { api } from "../lib/api";
 import { getSession } from "../lib/session";
+import { may } from "../lib/rights";
 import Loader from "../components/Loader";
 import EventCard from "../components/EventCard";
 import Pager from "../components/Pager";
@@ -50,6 +51,7 @@ export default function Events() {
     : [];
   const page = usePage(found, PER_PAGE, `${needle}|${tab.id}`);
   const any = Boolean(events?.length);
+  const manages = may(user, "events.manage");
 
   return (
     <main className="page py-8 space-y-6">
@@ -58,10 +60,12 @@ export default function Events() {
           <h1 className="page-title">{t("Events")}</h1>
           {user?.role !== "admin" && user?.organisation && <div className="text-sm text-ink-soft">{user.organisation}</div>}
         </div>
-        <Link href="/organiser/events/new" className="btn-primary">
-          <PlusIcon aria-hidden="true" className="size-4" />
-          {t("New event")}
-        </Link>
+        {manages && (
+          <Link href="/organiser/events/new" className="btn-primary">
+            <PlusIcon aria-hidden="true" className="size-4" />
+            {t("New event")}
+          </Link>
+        )}
       </div>
 
       {error && <div className="notice-bad">{error}</div>}
@@ -70,8 +74,8 @@ export default function Events() {
       {events && !any && (
         <div className="card p-10 text-center space-y-2">
           <div className="font-display font-medium text-xl">{t("No events yet")}</div>
-          <p className="text-sm text-ink-soft">{t("Create your first event to start selling tickets. It appears on the home page as soon as it is saved.")}</p>
-          <Link href="/organiser/events/new" className="btn-primary inline-flex mt-2">{t("Create an event")}</Link>
+          {manages && <p className="text-sm text-ink-soft">{t("Create your first event to start selling tickets. It appears on the home page as soon as it is saved.")}</p>}
+          {manages && <Link href="/organiser/events/new" className="btn-primary inline-flex mt-2">{t("Create an event")}</Link>}
         </div>
       )}
 
@@ -136,7 +140,7 @@ export default function Events() {
               actions={
                 <>
                   <Link href={managePath(event)} className="btn-secondary btn-sm">{t("Open dashboard")}</Link>
-                  <Link href={`${managePath(event)}/edit`} className="link text-xs px-1.5">{t("Edit")}</Link>
+                  {manages && <Link href={`${managePath(event)}/edit`} className="link text-xs px-1.5">{t("Edit")}</Link>}
                   {event.offSale ? (
                     <span className="chip-warn">{t("Off sale: organiser not active")}</span>
                   ) : (

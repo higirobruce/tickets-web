@@ -6,7 +6,10 @@ import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
 import Breadcrumb from "@/app/components/Breadcrumb";
 import { EventStatus, MoreMenu, useEventActions } from "@/app/components/EventControls";
-import EventTabs, { EVENT_TABS } from "@/app/components/EventTabs";
+import EventTabs, { EVENT_TABS, TAB_RIGHT } from "@/app/components/EventTabs";
+import NoAccess from "@/app/components/NoAccess";
+import useUser from "@/app/hooks/useUser";
+import { may } from "@/app/lib/rights";
 import EventOverview from "@/app/components/EventOverview";
 import EventPackages from "@/app/components/EventPackages";
 import EventStaff from "@/app/components/EventStaff";
@@ -20,6 +23,8 @@ function Dashboard({ data, refreshedAt, load }) {
   const t = useT();
   const { event, totals, byPackage } = data;
   const actions = useEventActions(event, load);
+  const user = useUser();
+  const manages = may(user, "events.manage");
   const asked = useSearchParams().get("tab");
   const tab = EVENT_TABS.some(([id]) => id === asked) && asked !== "badges" ? asked : "overview";
   const router = useRouter();
@@ -48,8 +53,8 @@ function Dashboard({ data, refreshedAt, load }) {
         </div>
         <div className="flex flex-wrap gap-2.5">
           {event.published !== false && !event.offSale && <Link href={eventPath(event)} className="btn-ghost">{t("Public page")}</Link>}
-          <Link href={`${managePath(event)}/edit`} className="btn-primary">{t("Edit event")}</Link>
-          <MoreMenu event={event} actions={actions} />
+          {manages && <Link href={`${managePath(event)}/edit`} className="btn-primary">{t("Edit event")}</Link>}
+          {manages && <MoreMenu event={event} actions={actions} />}
         </div>
       </div>
 
@@ -58,27 +63,31 @@ function Dashboard({ data, refreshedAt, load }) {
         <div className="notice-warn">{t("The organiser of this event is not active, so it is off sale and off the public site. Tickets already sold stay valid.")}</div>
       )}
 
-      <EventStatus event={event} actions={actions} refreshedAt={refreshedAt} onRefresh={load} />
+      <EventStatus event={event} actions={actions} refreshedAt={refreshedAt} onRefresh={load} manages={manages} />
       {actions.dialog}
       <EventTabs base={managePath(event)} current={tab} />
 
-      {tab === "overview" && <EventOverview event={event} totals={totals} byPackage={byPackage} />}
-      {tab === "packages" && <EventPackages event={event} byPackage={byPackage} />}
-      {tab === "attendees" && (
-        <div className="space-y-4">
-          {issued && (
-            <div ref={issuedBox} role="status" className="notice-ok scroll-mt-24 flex flex-wrap items-center justify-between gap-2">
-              <span className="min-w-0 break-words">{issued}</span>
-              <Link href={`${managePath(event)}?tab=complimentary`} scroll={false} className="link">{t("Issue more tickets")}</Link>
-            </div>
-          )}
-          <AttendeeDownload event={event} />
-          <TicketList event={event._id} refreshedAt={refreshedAt} />
-        </div>
+      {!user ? null : !may(user, TAB_RIGHT[tab]) ? <NoAccess inline /> : (
+        <>
+        {tab === "overview" && <EventOverview event={event} totals={totals} byPackage={byPackage} />}
+        {tab === "packages" && <EventPackages event={event} byPackage={byPackage} />}
+        {tab === "attendees" && (
+          <div className="space-y-4">
+            {issued && (
+              <div ref={issuedBox} role="status" className="notice-ok scroll-mt-24 flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 break-words">{issued}</span>
+                <Link href={`${managePath(event)}?tab=complimentary`} scroll={false} className="link">{t("Issue more tickets")}</Link>
+              </div>
+            )}
+            <AttendeeDownload event={event} />
+            <TicketList event={event._id} refreshedAt={refreshedAt} />
+          </div>
+        )}
+        {tab === "complimentary" && <ComplimentaryTickets event={event} onIssued={showIssued} />}
+        {tab === "messages" && <MessageHolders event={event} />}
+        {tab === "staff" && <EventStaff event={event} />}
+        </>
       )}
-      {tab === "complimentary" && <ComplimentaryTickets event={event} onIssued={showIssued} />}
-      {tab === "messages" && <MessageHolders event={event} />}
-      {tab === "staff" && <EventStaff event={event} />}
     </main>
   );
 }

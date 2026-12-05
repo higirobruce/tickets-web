@@ -17,6 +17,8 @@ import { ticketRef } from "../lib/tickets";
 import { beep, enableSound } from "../lib/beep";
 import { api } from "../lib/api";
 import { getSession, onSessionChange } from "../lib/session";
+import NoAccess from "../components/NoAccess";
+import { may } from "../lib/rights";
 
 const SOON_MS = 24 * 60 * 60 * 1000;
 const COUNT_EVERY_MS = 30000;
@@ -157,7 +159,7 @@ export default function ScanPage() {
 
   // The events this person works on that are still to come, and which to start on.
   useEffect(() => {
-    if (!user || user.role === "agent") return;
+    if (!user || user.role === "agent" || !may(user, "scan")) return;
     api.get("/events/assigned")
       .then((list) => {
         const open = list.filter((e) => !isOver(e)).sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -254,6 +256,7 @@ export default function ScanPage() {
       </AuthShell>
     );
   }
+  if (user.role === "platform" && !may(user, "scan")) return <NoAccess user={user} />;
   if (user.role === "agent") {
     return (
       <Message title={t("Agents confirm payments")} text={t("Scanning tickets is for gate staff, organisers and admins.")}>

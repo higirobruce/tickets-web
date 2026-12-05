@@ -12,6 +12,8 @@ import { FilterField, PerPage, SearchField } from "./ListTools";
 import Pager, { placeOf } from "./Pager";
 import SmsPreview from "./SmsPreview";
 import TicketPrintBar, { Tick, canPrint } from "./TicketPrintBar";
+import useUser from "../hooks/useUser";
+import { may } from "../lib/rights";
 
 const buyerPhone = (ticket) => ticket.phone ?? ticket.payment?.phone ?? ticket.momoPayload?.payer?.partyId;
 const paidAmount = (ticket) => ticket.payment?.amount ?? ticket.momoPayload?.amount;
@@ -42,8 +44,11 @@ export default function TicketList({ event, refreshedAt }) {
   const filtered = Boolean(list.search || status);
   const clear = () => { list.clear(); setStatus(""); };
   const [chosen, setChosen] = useState(() => new Set()); // ids of the tickets to print
+  const user = useUser();
+  const money = may(user, "revenue");
+  const prints = may(user, "complimentary");
   const printable = data?.printable;
-  const ticking = Boolean(printable?.total) || chosen.size > 0;
+  const ticking = prints && (Boolean(printable?.total) || chosen.size > 0);
   const onPage = (data?.tickets || []).filter(canPrint).map((ticket) => ticket._id);
   const ticked = onPage.filter((id) => chosen.has(id)).length;
   const choose = (ids, on) => setChosen((before) => {
@@ -97,7 +102,7 @@ export default function TicketList({ event, refreshedAt }) {
                   <th>{t("Ticket")}</th>
                   <th>{t("Package")}</th>
                   <th>{t("Buyer")}</th>
-                  <th className="num">{t("Paid")}</th>
+                  {money && <th className="num">{t("Paid")}</th>}
                   <th>{t("Status")}</th>
                   <th>{t("When")}</th>
                   <th className="text-center">SMS</th>
@@ -119,7 +124,7 @@ export default function TicketList({ event, refreshedAt }) {
                       {ticket.complimentary && ticket.note && <div className="font-medium">{ticket.note}</div>}
                       {buyerPhone(ticket) ? `+${buyerPhone(ticket)}` : ticket.buyer?.name || (ticket.complimentary && ticket.note ? null : "—")}
                     </td>
-                    <td className="num">{ticket.complimentary ? t("Free") : paidAmount(ticket) ? `${t.num(paidAmount(ticket))} ${ticket.payment?.currency ?? ""}`.trim() : "—"}</td>
+                    {money && <td className="num">{ticket.complimentary ? t("Free") : paidAmount(ticket) ? `${t.num(paidAmount(ticket))} ${ticket.payment?.currency ?? ""}`.trim() : "—"}</td>}
                     <td>
                       <span className={ticket.status === "consumed" ? "chip-ok" : "chip-muted"}>
                         {ticket.status === "consumed" ? t("Checked in") : ticket.status === "pending" ? t("Not used") : t(ticketStatus(ticket.status).label)}
@@ -139,7 +144,7 @@ export default function TicketList({ event, refreshedAt }) {
           <Pager {...placeOf(data, data.tickets.length)} onPage={list.setPage} />
         </>
       )}
-      <TicketPrintBar event={event} chosen={chosen} matching={printable?.matching ?? 0} query={{ q: list.search, status }} onChosen={setChosen} onRefused={reload} />
+      {prints && <TicketPrintBar event={event} chosen={chosen} matching={printable?.matching ?? 0} query={{ q: list.search, status }} onChosen={setChosen} onRefused={reload} />}
       {previewing && <SmsPreview event={event} ticket={previewing} onClose={() => setPreviewing(null)} onResent={reload} />}
     </section>
   );

@@ -12,6 +12,8 @@ import { Updated } from "@/app/components/EventControls";
 import useListControls, { PAGE_SIZES } from "@/app/hooks/useListControls";
 import useServerList from "@/app/hooks/useServerList";
 import Message from "@/app/components/Message";
+import NoAccess from "@/app/components/NoAccess";
+import { can } from "@/app/lib/rights";
 import { eventTime, fromDateInput } from "@/app/lib/format";
 import { msg } from "@/app/lib/i18n/core";
 import { useT } from "@/app/lib/i18n/client";
@@ -80,15 +82,16 @@ export default function Payments() {
   const [events, setEvents] = useState([]);
   const list = useListControls();
   const filters = { status, provider, event, ...period(date, custom), q: list.search };
-  const { data, error, loading, reload } = useServerList("/admin/payments", { ...filters, page: list.page, size: list.size }, { onPage: list.setPage });
+  const { data, error, loading, reload } = useServerList("/admin/payments", { ...filters, page: list.page, size: list.size }, { enabled: can(user, "payments.view"), onPage: list.setPage });
   const payments = data?.payments || null;
   const [loadedAt, setLoadedAt] = useState(null);
   const [checks, setChecks] = useState({}); // refId -> { busy, text, bad }
   const [exporting, setExporting] = useState({ busy: false, error: null });
 
   useEffect(() => {
-    setUser(getSession()?.user || null);
-    api.get("/events/mine").then(setEvents).catch(() => setEvents([]));
+    const viewer = getSession()?.user || null;
+    setUser(viewer);
+    if (can(viewer, "payments.view")) api.get("/events/mine").then(setEvents).catch(() => setEvents([]));
   }, []);
   useEffect(() => { if (data) setLoadedAt(new Date()); }, [data]);
 
@@ -119,7 +122,8 @@ export default function Payments() {
     }
   }
 
-  if (user && user.role !== "admin") {
+  if (user?.role === "platform" && !can(user, "payments.view")) return <NoAccess user={user} />;
+  if (user && user.role !== "platform" && !can(user, "payments.view")) {
     return (
       <Message title={t("Admins only")} text={t("This page is for platform admins.")}>
         <Link href="/organiser" className="btn-primary">{t("Events")}</Link>
@@ -134,7 +138,7 @@ export default function Payments() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="page-title">{t("Payments")}</h1>
         <div className="flex flex-wrap gap-2.5">
-          <Link href="/agent" className="btn-ghost">{t("Merchant payments")}</Link>
+          {can(user, "desk") && <Link href="/agent" className="btn-ghost">{t("Merchant payments")}</Link>}
           <button type="button" className="btn-ghost" disabled={exporting.busy} onClick={exportCsv}>
             <ArrowDownTrayIcon aria-hidden="true" className="size-4" />
             {exporting.busy ? t("Exporting...") : t("Export CSV")}
@@ -226,7 +230,7 @@ export default function Payments() {
                       <td className="num">{p.quantity ?? "—"}</td>
                       <td className="nowrap text-ink-soft">{t.date(p.createdAt, "D MMM, HH:mm")}</td>
                       <td className="nowrap">
-                        {(p.status !== "SUCCESSFUL" || p.issueError) && (
+                        {can(user, "payments.manage") && (p.status !== "SUCCESSFUL" || p.issueError) && (
                           <button type="button" className="btn-ghost btn-sm" disabled={check?.busy} onClick={() => verify(p.refId)}>
                             {check?.busy ? t("Checking...") : t("Verify now")}
                           </button>

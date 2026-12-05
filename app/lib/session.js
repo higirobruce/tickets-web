@@ -64,8 +64,34 @@ export function clearSession(reason) {
   announce();
 }
 
+/** Reads a platform user's rights again, so that menus and buttons follow what they hold now. */
+export async function refreshRights() {
+  const session = getSession();
+  if (session?.user?.role !== "platform") return;
+  try {
+    const res = await authFetch(`${process.env.NEXT_PUBLIC_TICKETS_BCKEND_URL}/users/me`);
+    if (!res.ok) return;
+    const { role, rights = [] } = await res.json();
+    const now = getSession();
+    if (now?.token !== session.token) return; // logged out or in again meanwhile
+    if (now.user.role !== role || (now.user.rights || []).join() !== rights.join()) setSession({ ...now, user: { ...now.user, role, rights } });
+  } catch {} // the server still decides each request
+}
+
+/** A platform user starts on the first page they were given. */
+const PLATFORM_HOMES = [
+  ["organisers.view", "/admin/platform"],
+  ["events.view", "/organiser"],
+  ["payments.view", "/admin/payments"],
+  ["team.view", "/organiser/staff"],
+  ["merchants.view", "/admin/merchants"],
+  ["desk", "/agent"],
+  ["scan", "/scan"],
+];
+
 /** Where a freshly logged-in user belongs. */
 export function homeFor(user) {
+  if (user?.role === "platform") return PLATFORM_HOMES.find(([right]) => user.rights?.includes(right))?.[1] || "/profile";
   return user?.role === "staff" ? "/scan" : user?.role === "agent" ? "/agent" : "/organiser";
 }
 

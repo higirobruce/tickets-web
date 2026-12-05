@@ -12,6 +12,7 @@ import { eventPath, ticketStatus } from "@/app/lib/events";
 import { ticketRef } from "@/app/lib/tickets";
 import { useT } from "@/app/lib/i18n/client";
 import { getSession, readError } from "@/app/lib/session";
+import { may } from "@/app/lib/rights";
 
 /** Opens a ticket by its code, or the number of a ticket sold before codes. */
 async function getTicket(key) {
@@ -142,7 +143,7 @@ export default function TicketView({ id }) {
               <p className="text-sm text-ink-soft text-center">{t("Show this QR code at the gate. A screenshot works too.")}</p>
             )}
 
-            {user && ticket.status === "pending" && !showOnly && !confirming && (
+            {may(user, "scan") && ticket.status === "pending" && !showOnly && !confirming && (
               <div className="flex gap-3">
                 <button type="button" onClick={() => setConfirming(true)} className="btn-primary flex-1" disabled={consuming}>
                   {t("Admit ticket")}
@@ -151,7 +152,7 @@ export default function TicketView({ id }) {
               </div>
             )}
 
-            {user && ticket.status === "pending" && confirming && (
+            {may(user, "scan") && ticket.status === "pending" && confirming && (
               <div className="card p-4 space-y-3">
                 <p className="text-sm">{t("Admit this ticket? It cannot be used again afterwards.")}</p>
                 <div className="flex gap-3">
