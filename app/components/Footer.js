@@ -16,8 +16,8 @@ export default async function Footer() {
         </div>
         <div className="space-y-3">
           <div className={heading}>{t("Contact")}</div>
-          <a href="mailto:info@tikmoney.net" className="block hover:text-brand">info@tikmoney.net</a>
-          <a href="tel:+25765192808" className="block hover:text-brand">+257 65 19 28 08</a>
+          <a href="mailto:timowen@tikmoney.africa" className="block hover:text-brand">timowen@tikmoney.africa</a>
+          <a href="tel:+25762008888" className="block hover:text-brand">+257 62 008 888</a>
         </div>
         <div className="space-y-3">
           <div className={heading}>{t("Organisers")}</div>

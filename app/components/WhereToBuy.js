@@ -69,7 +69,7 @@ export default function WhereToBuy({ sellers }) {
       </div>
       {sellers.length === 0 ? (
         <div className="notice-warn">
-          {t("No agent is listed for this event yet. Call TikEventz on {phone} to ask where to buy.", { phone: <a href="tel:+25765192808" className="link whitespace-nowrap">+257 65 19 28 08</a> })}
+          {t("No agent is listed for this event yet. Call TikEventz on {phone} to ask where to buy.", { phone: <a href="tel:+25762008888" className="link whitespace-nowrap">+257 62 008 888</a> })}
         </div>
       ) : (
         <>
