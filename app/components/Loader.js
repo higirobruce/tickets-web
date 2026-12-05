@@ -1,5 +1,9 @@
+"use client";
+import { useT } from "../lib/i18n/client";
+
 /** Brand-purple spinner used while a page or panel is loading. */
 export default function Loader() {
+  const t = useT();
   return (
     <div role="status" className="flex items-center justify-center py-10">
       <svg
@@ -18,7 +22,7 @@ export default function Loader() {
           fill="currentFill"
         />
       </svg>
-      <span className="sr-only">Loading...</span>
+      <span className="sr-only">{t("Loading...")}</span>
     </div>
   );
 }

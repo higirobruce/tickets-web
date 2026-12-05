@@ -14,8 +14,10 @@ import TicketList from "@/app/components/TicketList";
 import { AttendeeDownload, ComplimentaryTickets, MessageHolders } from "@/app/components/OrganiserTools";
 import { api } from "@/app/lib/api";
 import { eventPath, managePath } from "@/app/lib/events";
+import { useT } from "@/app/lib/i18n/client";
 
 function Dashboard({ data, refreshedAt, load }) {
+  const t = useT();
   const { event, totals, byPackage } = data;
   const actions = useEventActions(event, load);
   const asked = useSearchParams().get("tab");
@@ -38,22 +40,22 @@ function Dashboard({ data, refreshedAt, load }) {
 
   return (
     <main className="page py-7 space-y-5">
-      <Breadcrumb items={[["Events", "/organiser"], [event.title]]} />
+      <Breadcrumb items={[[t("Events"), "/organiser"], [event.title]]} />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <h1 className="page-title break-words">{event.title}</h1>
           <div className="mt-1 text-[15px] text-ink-soft">{[event.location, event.artist].filter(Boolean).join(" · ")}</div>
         </div>
         <div className="flex flex-wrap gap-2.5">
-          {event.published !== false && !event.offSale && <Link href={eventPath(event)} className="btn-ghost">Public page</Link>}
-          <Link href={`${managePath(event)}/edit`} className="btn-primary">Edit event</Link>
+          {event.published !== false && !event.offSale && <Link href={eventPath(event)} className="btn-ghost">{t("Public page")}</Link>}
+          <Link href={`${managePath(event)}/edit`} className="btn-primary">{t("Edit event")}</Link>
           <MoreMenu event={event} actions={actions} />
         </div>
       </div>
 
-      {event.published === false && <div className="notice-warn">This event is a draft: only you can see it, and nobody can buy tickets yet.</div>}
+      {event.published === false && <div className="notice-warn">{t("This event is a draft: only you can see it, and nobody can buy tickets yet.")}</div>}
       {event.offSale && (
-        <div className="notice-warn">The organiser of this event is not active, so it is off sale and off the public site. Tickets already sold stay valid.</div>
+        <div className="notice-warn">{t("The organiser of this event is not active, so it is off sale and off the public site. Tickets already sold stay valid.")}</div>
       )}
 
       <EventStatus event={event} actions={actions} refreshedAt={refreshedAt} onRefresh={load} />
@@ -67,7 +69,7 @@ function Dashboard({ data, refreshedAt, load }) {
           {issued && (
             <div ref={issuedBox} role="status" className="notice-ok scroll-mt-24 flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 break-words">{issued}</span>
-              <Link href={`${managePath(event)}?tab=complimentary`} scroll={false} className="link">Issue more tickets</Link>
+              <Link href={`${managePath(event)}?tab=complimentary`} scroll={false} className="link">{t("Issue more tickets")}</Link>
             </div>
           )}
           <AttendeeDownload event={event} />
@@ -82,6 +84,7 @@ function Dashboard({ data, refreshedAt, load }) {
 }
 
 export default function EventDashboard() {
+  const t = useT();
   const { id } = useParams();
   const router = useRouter();
   const [data, setData] = useState(null);
@@ -107,8 +110,8 @@ export default function EventDashboard() {
 
   if (error) {
     return (
-      <Message title="Dashboard unavailable" text={error}>
-        <Link href="/organiser" className="btn-primary">Events</Link>
+      <Message title={t("Dashboard unavailable")} text={error}>
+        <Link href="/organiser" className="btn-primary">{t("Events")}</Link>
       </Message>
     );
   }

@@ -1,4 +1,8 @@
-export const metadata = { title: "Overview" };
+import { getT } from "@/app/lib/i18n/server";
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: t("Overview") };
+}
 
 export default function PlatformLayout({ children }) {
   return children;

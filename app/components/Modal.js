@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
+import { useT } from "../lib/i18n/client";
 
 /** The open dialogs, the one on top last. Only that one answers the keyboard. */
 const stack = [];
@@ -14,6 +15,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * edge, so the list it was opened from stays in view. `footer` stays put while the content scrolls.
  */
 export default function Modal({ title, subtitle, media, onClose, children, footer, wide = false, side = false }) {
+  const t = useT();
   const panel = useRef(null);
   const close = useRef(null);
   // The newest onClose, which may depend on what has been typed since the dialog opened.
@@ -70,7 +72,7 @@ export default function Modal({ title, subtitle, media, onClose, children, foote
               {subtitle && <p className="text-sm text-ink-soft break-words">{subtitle}</p>}
             </div>
           </div>
-          <button ref={close} type="button" aria-label="Close" className="shrink-0 rounded-full p-1.5 text-ink-soft hover:bg-mist cursor-pointer" onClick={() => closing.current()}>
+          <button ref={close} type="button" aria-label={t("Close")} className="shrink-0 rounded-full p-1.5 text-ink-soft hover:bg-mist cursor-pointer" onClick={() => closing.current()}>
             <XMarkIcon className="size-5" aria-hidden="true" />
           </button>
         </div>

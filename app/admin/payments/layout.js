@@ -1,4 +1,8 @@
-export const metadata = { title: "Payments" };
+import { getT } from "@/app/lib/i18n/server";
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: t("Payments") };
+}
 
 export default function PaymentsLayout({ children }) {
   return children;

@@ -1,12 +1,14 @@
 "use client";
 import { PAGE_SIZES } from "../hooks/useListControls";
+import { useT } from "../lib/i18n/client";
 
 /** The search box above a long list. */
-export function SearchField({ id, value, onChange, placeholder = "Search" }) {
+export function SearchField({ id, value, onChange, placeholder }) {
+  const t = useT();
   return (
     <div className="grow basis-56">
-      <label htmlFor={id} className="label">Search</label>
-      <input id={id} type="search" className="input py-1.5" placeholder={placeholder} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />
+      <label htmlFor={id} className="label">{t("Search")}</label>
+      <input id={id} type="search" className="input py-1.5" placeholder={placeholder ?? t("Search")} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }
@@ -25,5 +27,6 @@ export function FilterField({ id, label, value, onChange, options, width = "!w-4
 
 /** How many rows a page holds. */
 export function PerPage({ id, value, onChange }) {
-  return <FilterField id={id} label="Per page" value={value} onChange={onChange} width="!w-24" options={PAGE_SIZES.map((n) => [n, n])} />;
+  const t = useT();
+  return <FilterField id={id} label={t("Per page")} value={value} onChange={onChange} width="!w-24" options={PAGE_SIZES.map((n) => [n, n])} />;
 }

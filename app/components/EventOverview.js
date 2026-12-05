@@ -1,6 +1,6 @@
+"use client";
 import Tile from "./Tile";
-
-const number = (value) => (value ?? 0).toLocaleString();
+import { useT } from "../lib/i18n/client";
 
 /**
  * One row per package of the event, in its order, with that package's ticket figures. Tickets of a
@@ -19,11 +19,12 @@ export function packageRows(event, byPackage) {
 }
 
 function RevenueByPackage({ rows }) {
+  const t = useT();
   const totals = rows.reduce((sum, r) => ({ ...sum, [r.currency]: (sum[r.currency] || 0) + r.revenue }), {});
   const sorted = [...rows].sort((a, b) => b.revenue - a.revenue);
   return (
-    <section aria-label="Revenue by package" className="card px-5 py-5">
-      <h2 className="text-base mb-4">Revenue by package</h2>
+    <section aria-label={t("Revenue by package")} className="card px-5 py-5">
+      <h2 className="text-base mb-4">{t("Revenue by package")}</h2>
       <div className="space-y-4">
         {sorted.map((r) => {
           const share = r.revenue ? Math.round((r.revenue / totals[r.currency]) * 100) : 0;
@@ -32,7 +33,7 @@ function RevenueByPackage({ rows }) {
               <div className="flex justify-between gap-3 text-sm mb-1.5">
                 <span className="min-w-0 break-words">{r.title}</span>
                 <span className={`whitespace-nowrap font-semibold tabular-nums ${r.revenue ? "" : "text-muted"}`}>
-                  {number(r.revenue)} {r.currency}{r.revenue ? ` · ${share}%` : ""}
+                  {t.num(r.revenue)} {r.currency}{r.revenue ? ` · ${share}%` : ""}
                 </span>
               </div>
               <div aria-hidden="true" className="h-3.5 rounded-full bg-hair">
@@ -47,15 +48,16 @@ function RevenueByPackage({ rows }) {
 }
 
 function TicketsByPackage({ rows }) {
+  const t = useT();
   const most = Math.max(1, ...rows.map((r) => r.paid + r.complimentary));
   const width = (n) => ({ width: `${(n / most) * 100}%` });
   return (
-    <section aria-label="Tickets by package" className="card px-5 py-5">
+    <section aria-label={t("Tickets by package")} className="card px-5 py-5">
       <div className="mb-4 flex flex-wrap justify-between gap-2">
-        <h2 className="text-base">Tickets by package</h2>
+        <h2 className="text-base">{t("Tickets by package")}</h2>
         <div className="flex gap-4 text-xs text-ink-soft">
-          <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-sm bg-brand" />Paid</span>
-          <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-sm bg-gold" />Complimentary</span>
+          <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-sm bg-brand" />{t("Paid")}</span>
+          <span className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-sm bg-gold" />{t("Complimentary")}</span>
         </div>
       </div>
       <div className="space-y-4">
@@ -66,7 +68,7 @@ function TicketsByPackage({ rows }) {
               {r.paid > 0 && <div className="rounded bg-brand" style={width(r.paid)} />}
               {r.complimentary > 0 && <div className="rounded bg-gold" style={width(r.complimentary)} />}
             </div>
-            <span className="text-right text-ink-soft tabular-nums" aria-label={`${r.paid} paid, ${r.complimentary} complimentary`}>{r.paid} + {r.complimentary}</span>
+            <span className="text-right text-ink-soft tabular-nums" aria-label={t("{paid} paid, {free} complimentary", { paid: r.paid, free: r.complimentary })}>{r.paid} + {r.complimentary}</span>
           </div>
         ))}
       </div>
@@ -76,6 +78,7 @@ function TicketsByPackage({ rows }) {
 
 /** The figures of one event: totals, revenue and tickets by package, and the same as a table. */
 export default function EventOverview({ event, totals, byPackage }) {
+  const t = useT();
   const revenue = totals.revenue || [];
   const rows = packageRows(event, byPackage);
   const checked = totals.tickets > 0 ? Math.round((totals.consumed / totals.tickets) * 100) : 0;
@@ -83,26 +86,27 @@ export default function EventOverview({ event, totals, byPackage }) {
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        <Tile label="Paid tickets" value={number(totals.paid)} hint="Online or by merchant code" />
-        <Tile label="Complimentary" value={number(totals.complimentary)} hint="Guests, press, sponsors" />
+        <Tile label={t("Paid tickets")} value={t.num(totals.paid)} hint={t("Online or by merchant code")} />
+        <Tile label={t("Complimentary")} value={t.num(totals.complimentary)} hint={t("Guests, press, sponsors")} />
         {revenue.length === 0 ? (
-          <Tile label="Revenue" value="0" hint="No paid tickets yet" />
+          <Tile label={t("Revenue")} value="0" hint={t("No paid tickets yet")} className="col-span-2 md:col-span-1" />
         ) : (
           revenue.map((r) => (
             <Tile
               key={r.currency}
-              label={revenue.length > 1 ? `Revenue (${r.currency})` : "Revenue"}
-              value={<>{number(r.amount)} <span className="text-[15px] font-medium">{r.currency}</span></>}
-              hint={`From ${number(r.tickets)} paid ticket${r.tickets === 1 ? "" : "s"}`}
+              className="col-span-2 md:col-span-1" // or a large figure breaks in the middle on a phone
+              label={revenue.length > 1 ? t("Revenue ({currency})", { currency: r.currency }) : t("Revenue")}
+              value={<>{t.num(r.amount)} <span className="text-[15px] font-medium">{r.currency}</span></>}
+              hint={t.n(r.tickets, "From {count} paid ticket", "From {count} paid tickets")}
             />
           ))
         )}
-        <Tile label="Checked in" value={<><span>{number(totals.consumed)}</span> <span className="text-[15px] font-medium text-ink-soft">/ {number(totals.tickets)}</span></>}>
-          <div role="progressbar" aria-label="Share of tickets checked in" aria-valuenow={checked} aria-valuemin={0} aria-valuemax={100} className="mt-1 h-1.5 overflow-hidden rounded-full bg-hair">
+        <Tile label={t("Checked in")} value={<><span>{t.num(totals.consumed)}</span> <span className="text-[15px] font-medium text-ink-soft">/ {t.num(totals.tickets)}</span></>}>
+          <div role="progressbar" aria-label={t("Share of tickets checked in")} aria-valuenow={checked} aria-valuemin={0} aria-valuemax={100} className="mt-1 h-1.5 overflow-hidden rounded-full bg-hair">
             <div className="h-full bg-brand" style={{ width: `${checked}%` }} />
           </div>
         </Tile>
-        <Tile label="Not yet used" value={number(totals.pending)} hint="Expected at the gate" />
+        <Tile label={t("Not yet used")} value={t.num(totals.pending)} hint={t("Expected at the gate")} />
       </div>
 
       {rows.length > 0 && (
@@ -115,23 +119,23 @@ export default function EventOverview({ event, totals, byPackage }) {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Package</th>
-                  <th className="num">Places</th>
-                  <th className="num">Paid</th>
-                  <th className="num">Free</th>
-                  <th className="num">Checked in</th>
-                  <th className="num">Revenue</th>
+                  <th>{t("Package")}</th>
+                  <th className="num">{t("Places")}</th>
+                  <th className="num">{t("Paid")}</th>
+                  <th className="num">{t("Free")}</th>
+                  <th className="num">{t("Checked in")}</th>
+                  <th className="num">{t("Revenue")}</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td>{r.title}</td>
-                    <td className="num">{typeof r.places === "number" ? number(r.places) : "—"}</td>
-                    <td className="num">{number(r.paid)}</td>
-                    <td className="num">{number(r.complimentary)}</td>
-                    <td className="num">{number(r.consumed)}</td>
-                    <td className="num font-semibold">{number(r.revenue)} {r.currency}</td>
+                    <td className="num">{typeof r.places === "number" ? t.num(r.places) : "—"}</td>
+                    <td className="num">{t.num(r.paid)}</td>
+                    <td className="num">{t.num(r.complimentary)}</td>
+                    <td className="num">{t.num(r.consumed)}</td>
+                    <td className="num font-semibold">{t.num(r.revenue)} {r.currency}</td>
                   </tr>
                 ))}
               </tbody>

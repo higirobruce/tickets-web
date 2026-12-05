@@ -1,17 +1,19 @@
+import { msg } from "./i18n/core";
+
 /** An event's page, and its organiser pages. Both are named by the slug; the id covers an event without one. */
 export const eventPath = (event) => `/events/${event.slug || event._id}`;
 export const managePath = (event) => `/organiser/events/${event.slug || event._id}`;
 
 /** One package's price as text. */
-export const priceText = (pkg) => (pkg.price === 0 ? "Free" : `${pkg.price?.toLocaleString()} ${pkg.currency || "BIF"}`);
+export const priceText = (pkg, t) => (pkg.price === 0 ? t("Free") : `${t.num(pkg.price)} ${pkg.currency || "BIF"}`);
 
 /** The lowest package price as text, or null when the event has no priced package. */
-export function fromPrice(event) {
+export function fromPrice(event, t) {
   const prices = (event.packages || []).map((p) => p.price).filter((p) => typeof p === "number");
   if (!prices.length) return null;
   const min = Math.min(...prices);
   const currency = event.packages.find((p) => p.price === min)?.currency || "BIF";
-  return `${min.toLocaleString()} ${currency}`;
+  return `${t.num(min)} ${currency}`;
 }
 
 /** How long an event saved without an end time is taken to last. The API uses the same. */
@@ -30,11 +32,11 @@ export function eventState(event, now = new Date()) {
 }
 
 export const EVENT_STATES = {
-  upcoming: { label: "Upcoming", chip: "chip-ok" },
-  ongoing: { label: "Ongoing", chip: "chip-warn" },
-  ended: { label: "Ended", chip: "chip-muted" },
-  postponed: { label: "Postponed", chip: "chip-warn" },
-  cancelled: { label: "Cancelled", chip: "chip-bad" },
+  upcoming: { label: msg("Upcoming"), chip: "chip-ok" },
+  ongoing: { label: msg("Ongoing"), chip: "chip-warn" },
+  ended: { label: msg("Ended"), chip: "chip-muted" },
+  postponed: { label: msg("Postponed"), chip: "chip-warn" },
+  cancelled: { label: msg("Cancelled"), chip: "chip-bad" },
 };
 
 /** Behind us: its end has passed. A postponed event is still waiting for its new date. */
@@ -55,8 +57,8 @@ export function saleState(event) {
 }
 
 const TICKET_STATUS = {
-  pending: { label: "Valid", chip: "chip-ok" },
-  consumed: { label: "Used", chip: "chip-muted" },
+  pending: { label: msg("Valid"), chip: "chip-ok" },
+  consumed: { label: msg("Used"), chip: "chip-muted" },
 };
 
 /** How a ticket's stored status reads to the person holding it or checking it. */

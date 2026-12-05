@@ -3,7 +3,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { EyeIcon } from "@heroicons/react/24/outline";
 import { ticketStatus } from "../lib/events";
-import { eventTime } from "../lib/format";
+import { msg } from "../lib/i18n/core";
+import { useT } from "../lib/i18n/client";
 import { ticketPath, ticketRef } from "../lib/tickets";
 import useListControls from "../hooks/useListControls";
 import useServerList from "../hooks/useServerList";
@@ -12,14 +13,14 @@ import Pager, { placeOf } from "./Pager";
 import SmsPreview from "./SmsPreview";
 import TicketPrintBar, { Tick, canPrint } from "./TicketPrintBar";
 
-const buyerPhone = (t) => t.phone ?? t.payment?.phone ?? t.momoPayload?.payer?.partyId;
-const paidAmount = (t) => t.payment?.amount ?? t.momoPayload?.amount;
+const buyerPhone = (ticket) => ticket.phone ?? ticket.payment?.phone ?? ticket.momoPayload?.payer?.partyId;
+const paidAmount = (ticket) => ticket.payment?.amount ?? ticket.momoPayload?.amount;
 const STATUSES = [
-  ["", "All tickets"],
-  ["paid", "Paid tickets"],
-  ["free", "Complimentary"],
-  ["pending", "Not used"],
-  ["consumed", "Checked in"],
+  ["", msg("All tickets")],
+  ["paid", msg("Paid tickets")],
+  ["free", msg("Complimentary")],
+  ["pending", msg("Not used")],
+  ["consumed", msg("Checked in")],
 ];
 
 /**
@@ -29,6 +30,7 @@ const STATUSES = [
  * paging and searching. `refreshedAt` is when the dashboard last refreshed; the list reloads with it.
  */
 export default function TicketList({ event, refreshedAt }) {
+  const t = useT();
   const list = useListControls();
   const [status, setStatus] = useState("");
   const { data, error, loading, reload } = useServerList(
@@ -42,7 +44,7 @@ export default function TicketList({ event, refreshedAt }) {
   const [chosen, setChosen] = useState(() => new Set()); // ids of the tickets to print
   const printable = data?.printable;
   const ticking = Boolean(printable?.total) || chosen.size > 0;
-  const onPage = (data?.tickets || []).filter(canPrint).map((t) => t._id);
+  const onPage = (data?.tickets || []).filter(canPrint).map((ticket) => ticket._id);
   const ticked = onPage.filter((id) => chosen.has(id)).length;
   const choose = (ids, on) => setChosen((before) => {
     const next = new Set(before);
@@ -51,35 +53,35 @@ export default function TicketList({ event, refreshedAt }) {
   });
 
   return (
-    <section aria-label="Tickets" className="card p-5 space-y-4">
+    <section aria-label={t("Tickets")} className="card p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base">Tickets</h2>
+        <h2 className="text-base">{t("Tickets")}</h2>
         <div className="text-xs text-ink-soft tabular-nums">
-          {data && <>{data.total.toLocaleString()} {filtered ? "found" : data.total === 1 ? "ticket" : "tickets"}</>}
-          {refreshedAt && <> · Updated {eventTime(refreshedAt).format("HH:mm:ss")}</>}
+          {data && (filtered ? t.n(data.total, "{count} found", "{count} found") : t.n(data.total, "{count} ticket", "{count} tickets"))}
+          {refreshedAt && <> · {t("Updated {time}", { time: t.date(refreshedAt, "HH:mm:ss") })}</>}
         </div>
       </div>
 
       <div className="flex flex-wrap gap-3 items-end">
-        <SearchField id="ticket-search" value={list.text} onChange={list.setText} placeholder="Code, phone, name or package" />
-        <FilterField id="ticket-status" label="Show" value={status} onChange={(v) => { setStatus(v); list.first(); }} options={STATUSES} />
+        <SearchField id="ticket-search" value={list.text} onChange={list.setText} placeholder={t("Code, phone, name or package")} />
+        <FilterField id="ticket-status" label={t("Show")} value={status} onChange={(v) => { setStatus(v); list.first(); }} options={STATUSES.map(([value, label]) => [value, t(label)])} />
         <PerPage id="ticket-size" value={list.size} onChange={list.setSize} />
       </div>
 
       {error && <div role="alert" className="notice-bad">{error}</div>}
-      {!data && !error && <div className="text-sm text-ink-soft">Loading tickets...</div>}
+      {!data && !error && <div className="text-sm text-ink-soft">{t("Loading tickets...")}</div>}
 
       {data && data.total === 0 && (
         <div className="text-sm text-ink-soft">
           {filtered ? (
-            <>No tickets match. <button type="button" className="link" onClick={clear}>Show all tickets</button></>
+            <>{t("No tickets match.")} <button type="button" className="link" onClick={clear}>{t("Show all tickets")}</button></>
           ) : (
-            "No tickets yet. Share the public page so buyers can find your event."
+            t("No tickets yet. Share the public page so buyers can find your event.")
           )}
         </div>
       )}
 
-      {ticking && <p className="text-xs text-muted">Complimentary tickets that are not used can be printed: tick them, then print. Paid tickets are not printed.</p>}
+      {ticking && <p className="text-xs text-muted">{t("Complimentary tickets that are not used can be printed: tick them, then print. Paid tickets are not printed.")}</p>}
 
       {data && data.total > 0 && (
         <>
@@ -89,43 +91,43 @@ export default function TicketList({ event, refreshedAt }) {
                 <tr>
                   {ticking && (
                     <th className="!w-10">
-                      <Tick label="Select the printable tickets on this page" checked={onPage.length > 0 && ticked === onPage.length} some={ticked > 0 && ticked < onPage.length} disabled={!onPage.length} onChange={(on) => choose(onPage, on)} />
+                      <Tick label={t("Select the printable tickets on this page")} checked={onPage.length > 0 && ticked === onPage.length} some={ticked > 0 && ticked < onPage.length} disabled={!onPage.length} onChange={(on) => choose(onPage, on)} />
                     </th>
                   )}
-                  <th>Ticket</th>
-                  <th>Package</th>
-                  <th>Buyer</th>
-                  <th className="num">Paid</th>
-                  <th>Status</th>
-                  <th>When</th>
+                  <th>{t("Ticket")}</th>
+                  <th>{t("Package")}</th>
+                  <th>{t("Buyer")}</th>
+                  <th className="num">{t("Paid")}</th>
+                  <th>{t("Status")}</th>
+                  <th>{t("When")}</th>
                   <th className="text-center">SMS</th>
                 </tr>
               </thead>
               <tbody>
-                {data.tickets.map((t) => (
-                  <tr key={t._id} className={chosen.has(t._id) ? "bg-brand-soft/50" : undefined}>
+                {data.tickets.map((ticket) => (
+                  <tr key={ticket._id} className={chosen.has(ticket._id) ? "bg-brand-soft/50" : undefined}>
                     {ticking && (
                       <td>
-                        {canPrint(t) && <Tick label={`Select ticket ${ticketRef(t)}`} checked={chosen.has(t._id)} onChange={(on) => choose([t._id], on)} />}
+                        {canPrint(ticket) && <Tick label={t("Select ticket {reference}", { reference: ticketRef(ticket) })} checked={chosen.has(ticket._id)} onChange={(on) => choose([ticket._id], on)} />}
                       </td>
                     )}
                     <td className="nowrap tabular-nums">
-                      <Link href={ticketPath(t)} className="link">{ticketRef(t)}</Link>
+                      <Link href={ticketPath(ticket)} className="link">{ticketRef(ticket)}</Link>
                     </td>
-                    <td className="nowrap">{t.ticketPackage?.title}</td>
+                    <td className="nowrap">{ticket.ticketPackage?.title}</td>
                     <td className="nowrap tabular-nums">
-                      {t.complimentary && t.note && <div className="font-medium">{t.note}</div>}
-                      {buyerPhone(t) ? `+${buyerPhone(t)}` : t.buyer?.name || (t.complimentary && t.note ? null : "—")}
+                      {ticket.complimentary && ticket.note && <div className="font-medium">{ticket.note}</div>}
+                      {buyerPhone(ticket) ? `+${buyerPhone(ticket)}` : ticket.buyer?.name || (ticket.complimentary && ticket.note ? null : "—")}
                     </td>
-                    <td className="num">{t.complimentary ? "Free" : paidAmount(t) ? `${Number(paidAmount(t)).toLocaleString()} ${t.payment?.currency ?? ""}`.trim() : "—"}</td>
+                    <td className="num">{ticket.complimentary ? t("Free") : paidAmount(ticket) ? `${t.num(paidAmount(ticket))} ${ticket.payment?.currency ?? ""}`.trim() : "—"}</td>
                     <td>
-                      <span className={t.status === "consumed" ? "chip-ok" : "chip-muted"}>
-                        {t.status === "consumed" ? "Checked in" : t.status === "pending" ? "Not used" : ticketStatus(t.status).label}
+                      <span className={ticket.status === "consumed" ? "chip-ok" : "chip-muted"}>
+                        {ticket.status === "consumed" ? t("Checked in") : ticket.status === "pending" ? t("Not used") : t(ticketStatus(ticket.status).label)}
                       </span>
                     </td>
-                    <td className="nowrap text-ink-soft">{eventTime(t.createdAt).format("D MMM, HH:mm")}</td>
+                    <td className="nowrap text-ink-soft">{t.date(ticket.createdAt, "D MMM, HH:mm")}</td>
                     <td className="text-center">
-                      <button type="button" className="rounded-full p-1.5 text-brand hover:bg-brand-soft" title="SMS and email" aria-label={`SMS and email for ${ticketRef(t)}`} onClick={() => setPreviewing(t)}>
+                      <button type="button" className="rounded-full p-1.5 text-brand hover:bg-brand-soft" title={t("SMS and email")} aria-label={t("SMS and email for {reference}", { reference: ticketRef(ticket) })} onClick={() => setPreviewing(ticket)}>
                         <EyeIcon className="size-5" aria-hidden="true" />
                       </button>
                     </td>

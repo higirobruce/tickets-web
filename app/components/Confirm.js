@@ -1,12 +1,14 @@
 "use client";
 import { useState } from "react";
 import Modal from "./Modal";
+import { useT } from "../lib/i18n/client";
 
 /**
  * Asks before something that cannot be taken back, or that locks a person out. The buttons name what they
  * do. `field` ({ label, placeholder }) asks for a few words too, which `onConfirm` is given.
  */
-export default function Confirm({ title, text, action, back = "Cancel", field, danger = false, busy = false, onConfirm, onClose }) {
+export default function Confirm({ title, text, action, back, field, danger = false, busy = false, onConfirm, onClose }) {
+  const t = useT();
   const [value, setValue] = useState("");
   return (
     <Modal
@@ -14,8 +16,8 @@ export default function Confirm({ title, text, action, back = "Cancel", field, d
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="btn-ghost" onClick={onClose}>{back}</button>
-          <button type="button" className={danger ? "btn-danger" : "btn-primary"} disabled={busy} onClick={() => onConfirm(value)}>{busy ? "Working..." : action}</button>
+          <button type="button" className="btn-ghost" onClick={onClose}>{back ?? t("Cancel")}</button>
+          <button type="button" className={danger ? "btn-danger" : "btn-primary"} disabled={busy} onClick={() => onConfirm(value)}>{busy ? t("Working...") : action}</button>
         </>
       }
     >

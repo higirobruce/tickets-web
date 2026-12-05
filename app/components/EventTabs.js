@@ -2,20 +2,23 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
+import { msg } from "../lib/i18n/core";
+import { useT } from "../lib/i18n/client";
 
 /** The sections of one event. Staff badges are a page of their own; the rest are views of the dashboard. */
 export const EVENT_TABS = [
-  ["overview", "Overview"],
-  ["packages", "Packages"],
-  ["attendees", "Attendees"],
-  ["complimentary", "Complimentary"],
-  ["messages", "Messages"],
-  ["staff", "Gate staff"],
-  ["badges", "Staff badges"],
+  ["overview", msg("Overview")],
+  ["packages", msg("Packages")],
+  ["attendees", msg("Attendees")],
+  ["complimentary", msg("Complimentary")],
+  ["messages", msg("Messages")],
+  ["staff", msg("Gate staff")],
+  ["badges", msg("Staff badges")],
 ];
 
 /** `base` is the event's dashboard address, `current` the id of the section on screen. */
 export default function EventTabs({ base, current }) {
+  const t = useT();
   const hrefOf = (id) => (id === "badges" ? `${base}/badges` : id === "overview" ? base : `${base}?tab=${id}`);
   // On a phone the row scrolls sideways, so bring the section on screen into view (without moving the page).
   const nav = useRef(null);
@@ -28,10 +31,10 @@ export default function EventTabs({ base, current }) {
     row.scrollLeft += tabBox.left - rowBox.left - (rowBox.width - tabBox.width) / 2;
   }, [current]);
   return (
-    <nav ref={nav} aria-label="Event sections" className="tabs">
+    <nav ref={nav} aria-label={t("Event sections")} className="tabs">
       {EVENT_TABS.map(([id, label]) => (
         <Link key={id} href={hrefOf(id)} scroll={false} className="tab" aria-current={id === current ? "page" : undefined}>
-          {label}
+          {t(label)}
         </Link>
       ))}
     </nav>

@@ -3,24 +3,27 @@ import RowList from "@/app/components/RowList";
 import { isOver } from "@/app/lib/events";
 import Avatar from "./Avatar";
 import { allLabel, merchantLabel, ROLES } from "./access";
+import { useT } from "@/app/lib/i18n/client";
 
 const CODES_SHOWN = 3;
 const EVENTS_SHOWN = 2;
 
 function Events({ member, events, isAdmin }) {
+  const t = useT();
   if (member.allEvents) {
     const scope = !member.organiser ? undefined : isAdmin ? member.organiserName : "own";
-    return <span className="chip-ok !whitespace-normal">{allLabel(scope).replace("All my events", "All their events")}</span>;
+    // Said about someone else, so "my" becomes "their".
+    return <span className="chip-ok !whitespace-normal">{scope === "own" ? t("All their events, including new ones") : allLabel(t, scope)}</span>;
   }
   const mine = events.filter((e) => (member.events || []).includes(e._id)).sort((a, b) => Number(isOver(a)) - Number(isOver(b)));
-  if (!mine.length) return <span className="chip-warn !whitespace-normal">No events yet: {ROLES[member.role].cannot}</span>;
+  if (!mine.length) return <span className="chip-warn !whitespace-normal">{t(ROLES[member.role].none)}</span>;
   const more = mine.length - EVENTS_SHOWN;
   return (
     <ul className="space-y-0.5">
       {mine.slice(0, EVENTS_SHOWN).map((e) => (
-        <li key={e._id} className={`truncate ${isOver(e) ? "text-muted" : ""}`} title={e.title}>{e.title}{isOver(e) ? " (ended)" : ""}</li>
+        <li key={e._id} className={`truncate ${isOver(e) ? "text-muted" : ""}`} title={e.title}>{e.title}{isOver(e) ? ` ${t("(ended)")}` : ""}</li>
       ))}
-      {more > 0 && <li className="text-xs text-muted">and {more} more</li>}
+      {more > 0 && <li className="text-xs text-muted">{t.n(more, "and {count} more", "and {count} more")}</li>}
     </ul>
   );
 }
@@ -29,9 +32,10 @@ const nameOf = (member) => [member.firstName, member.lastName].filter(Boolean).j
 
 /** The people of one kind, each opening on a click. */
 export default function PeopleList({ role, people, events, desk, isAdmin, onOpen }) {
+  const t = useT();
   const agent = role === "agent" && isAdmin;
   const placeColumn = {
-    head: "Point of sale",
+    head: t("Point of sale"),
     cell: (m) => {
       const place = desk.places.find((p) => p._id === m.pointOfSale);
       return place ? (
@@ -40,12 +44,12 @@ export default function PeopleList({ role, people, events, desk, isAdmin, onOpen
           <div className="truncate text-xs text-muted" title={place.address}>{place.address}</div>
         </>
       ) : (
-        <span className="chip-warn">No point of sale</span>
+        <span className="chip-warn">{t("No point of sale")}</span>
       );
     },
   };
   const codeColumn = {
-    head: "Merchant codes",
+    head: t("Merchant codes"),
     cell: (m) => {
       const codes = desk.merchants.filter((x) => m.merchants?.includes(x._id));
       return codes.length ? (
@@ -54,31 +58,31 @@ export default function PeopleList({ role, people, events, desk, isAdmin, onOpen
           {codes.length > CODES_SHOWN && <span className="text-xs text-muted">+{codes.length - CODES_SHOWN}</span>}
         </div>
       ) : (
-        <span className="chip-warn !whitespace-normal">No code: cannot confirm payments</span>
+        <span className="chip-warn !whitespace-normal">{t("No code: cannot confirm payments")}</span>
       );
     },
   };
-  const eventColumn = { head: "Events", cell: (m) => <Events member={m} events={events} isAdmin={isAdmin} /> };
+  const eventColumn = { head: t("Events"), cell: (m) => <Events member={m} events={events} isAdmin={isAdmin} /> };
 
   return (
     <RowList
       rows={people}
       nameOf={(m) => m.email}
-      openLabel={(m) => `Manage ${nameOf(m)}`}
+      openLabel={(m) => t("Manage {name}", { name: nameOf(m) })}
       onOpen={onOpen}
       grid={agent ? "lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.05fr)_minmax(0,0.9fr)_minmax(0,1.15fr)_1.5rem]" : "lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_1.5rem]"}
       stack={agent ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1"}
       lead={{
-        head: "Person",
+        head: t("Person"),
         media: (m) => <Avatar member={m} />,
         title: nameOf,
         under: (m) => (
           <>
             <div className="truncate text-xs text-muted" title={m.email}>{m.email}</div>
             {agent && m.phoneNumber?.phone && <div className="truncate text-xs text-muted tabular-nums">+{m.phoneNumber.countryCode} {m.phoneNumber.phone}</div>}
-            {agent && !m.phoneNumber?.phone && <span className="chip-warn mt-1 mr-1 !whitespace-normal">No phone number</span>}
-            {m.organiserName && <div className="truncate text-xs text-muted">Works for {m.organiserName}</div>}
-            {m.status === "deactivated" && <span className="chip-bad mt-1">Deactivated</span>}
+            {agent && !m.phoneNumber?.phone && <span className="chip-warn mt-1 mr-1 !whitespace-normal">{t("No phone number")}</span>}
+            {m.organiserName && <div className="truncate text-xs text-muted">{t("Works for {name}", { name: m.organiserName })}</div>}
+            {m.status === "deactivated" && <span className="chip-bad mt-1">{t("Deactivated")}</span>}
           </>
         ),
       }}

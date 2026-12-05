@@ -1,18 +1,20 @@
 "use client";
+import { useT } from "../lib/i18n/client";
 
 /** "Showing 11–20 of 57" with Previous and Next. The buttons appear only when there is more than a page. */
 export default function Pager({ page, pages, total, from, to, onPage, className = "" }) {
+  const t = useT();
   if (!total) return null;
   return (
-    <nav aria-label="Pages" className={`flex flex-wrap items-center justify-between gap-3 ${className}`}>
+    <nav aria-label={t("Pages")} className={`flex flex-wrap items-center justify-between gap-3 ${className}`}>
       <div className="text-sm text-ink-soft tabular-nums">
-        Showing {from.toLocaleString()}–{to.toLocaleString()} of {total.toLocaleString()}
+        {t("Showing {from}–{to} of {total}", { from: t.num(from), to: t.num(to), total: t.num(total) })}
       </div>
       {pages > 1 && (
         <div className="flex items-center gap-2">
-          <button type="button" className="btn-ghost btn-sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
-          <span className="text-sm tabular-nums px-1">Page {page} of {pages}</span>
-          <button type="button" className="btn-ghost btn-sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</button>
+          <button type="button" className="btn-ghost btn-sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>{t("Previous")}</button>
+          <span className="text-sm tabular-nums px-1">{t("Page {page} of {pages}", { page, pages })}</span>
+          <button type="button" className="btn-ghost btn-sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>{t("Next")}</button>
         </div>
       )}
     </nav>

@@ -11,6 +11,8 @@ import RowList from "@/app/components/RowList";
 import { useConfirm } from "@/app/components/Confirm";
 import { SearchField } from "@/app/components/ListTools";
 import usePage from "@/app/hooks/usePage";
+import { msg } from "@/app/lib/i18n/core";
+import { useT } from "@/app/lib/i18n/client";
 
 const TOOLS_FROM = 8; // below this many rows, a table needs no search
 
@@ -18,40 +20,48 @@ const TOOLS_FROM = 8; // below this many rows, a table needs no search
 const KINDS = [
   {
     path: "/admin/merchants",
-    title: "Merchants",
-    one: "merchant",
+    title: msg("Merchants"),
+    add: msg("Add merchant"),
+    edit: msg("Edit merchant"),
+    del: msg("Delete merchant"),
+    search: msg("Code or Name"),
     fields: [
-      ["code", "Merchant code", "Code", 30, "e.g. 778899"],
-      ["name", "Merchant name", "Name", 100, ""],
+      // [name, label, column heading, longest, placeholder, what to say when it is blank]
+      ["code", msg("Merchant code"), msg("Code"), 30, msg("e.g. 778899"), msg("Enter the merchant code.")],
+      ["name", msg("Merchant name"), msg("Name"), 100, "", msg("Enter the merchant name.")],
     ],
-    empty: "No merchants yet. Buyers can pay by merchant code once you add one.",
-    removal: (row) => `Buyers can no longer pay to code ${row.code} (${row.name}), and it is taken from its agents. Past payments keep it.`,
-    removing: "Buyers can no longer pay to this code.",
+    empty: msg("No merchants yet. Buyers can pay by merchant code once you add one."),
+    removal: (t, row) => t("Buyers can no longer pay to code {code} ({name}), and it is taken from its agents. Past payments keep it.", { code: row.code, name: row.name }),
+    removing: msg("Buyers can no longer pay to this code."),
   },
   {
     path: "/admin/points-of-sale",
-    title: "Points of sale",
-    one: "point of sale",
+    title: msg("Points of sale"),
+    add: msg("Add point of sale"),
+    edit: msg("Edit point of sale"),
+    del: msg("Delete point of sale"),
+    search: msg("Name or Address"),
     fields: [
-      ["name", "Point of sale name", "Name", 100, "e.g. Zanzi Bar"],
-      ["address", "Address", "Address", 200, "e.g. Bujumbura, Avenue 18, Kabezi"],
+      ["name", msg("Point of sale name"), msg("Name"), 100, msg("e.g. Zanzi Bar"), msg("Enter the point of sale name.")],
+      ["address", msg("Address"), msg("Address"), 200, msg("e.g. Bujumbura, Avenue 18, Kabezi"), msg("Enter the address.")],
     ],
-    empty: "No points of sale yet. Add the places your agents work from.",
-    removal: () => "This cannot be undone.",
-    removing: "For a place your agents no longer work from.",
+    empty: msg("No points of sale yet. Add the places your agents work from."),
+    removal: (t) => t("This cannot be undone."),
+    removing: msg("For a place your agents no longer work from."),
   },
 ];
 
-const agentsText = (n) => (n ? `${n} agent${n === 1 ? "" : "s"}` : "No agents");
+const agentsText = (n, t) => (n ? t.n(n, "{count} agent", "{count} agents") : t("No agents"));
 
 /** The two or three fields of a record, in a form whose buttons sit in the dialog's footer. */
 function Fields({ kind, form, setForm, onSubmit, error }) {
+  const t = useT();
   return (
     <form id="record-form" onSubmit={onSubmit} noValidate className="space-y-3">
       {kind.fields.map(([key, label, , longest, placeholder]) => (
         <div key={key}>
-          <label htmlFor={`record-${key}`} className="label">{label}</label>
-          <input id={`record-${key}`} className="input" autoComplete="off" maxLength={longest} placeholder={placeholder} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+          <label htmlFor={`record-${key}`} className="label">{t(label)}</label>
+          <input id={`record-${key}`} className="input" autoComplete="off" maxLength={longest} placeholder={placeholder ? t(placeholder) : ""} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
         </div>
       ))}
       {error && <div role="alert" className="notice-bad">{error}</div>}
@@ -61,6 +71,7 @@ function Fields({ kind, form, setForm, onSubmit, error }) {
 
 /** Adds a record in a dialog; opens an existing one in a panel beside the list, with deleting at the bottom. */
 function RecordDialog({ kind, row, onClose, onDone }) {
+  const t = useT();
   const start = Object.fromEntries(kind.fields.map(([key]) => [key, row?.[key] || ""]));
   const [form, setForm] = useState(start);
   const [error, setError] = useState(null);
@@ -84,18 +95,19 @@ function RecordDialog({ kind, row, onClose, onDone }) {
   async function save(e) {
     e.preventDefault();
     const blank = kind.fields.find(([key]) => !form[key].trim());
-    if (blank) return setError(`Enter the ${blank[1].toLowerCase()}.`);
-    if (row?.code && form.code.trim() !== row.code && (await ask({ title: `Change code ${row.code} to ${form.code.trim()}?`, text: "Buyers are told to pay to the new code from now on. Check it is right: money sent to a wrong code does not reach you.", action: "Change code", back: "Keep editing" })) === null) return;
-    run(() => (row ? api.put(`${kind.path}/${row._id}`, form) : api.post(kind.path, form)), `${row ? "Saved" : "Added"} ${form[kind.fields[0][0]].trim()}.`);
+    if (blank) return setError(t(blank[5]));
+    if (row?.code && form.code.trim() !== row.code && (await ask({ title: t("Change code {from} to {to}?", { from: row.code, to: form.code.trim() }), text: t("Buyers are told to pay to the new code from now on. Check it is right: money sent to a wrong code does not reach you."), action: t("Change code"), back: t("Keep editing") })) === null) return;
+    const saved = form[kind.fields[0][0]].trim();
+    run(() => (row ? api.put(`${kind.path}/${row._id}`, form) : api.post(kind.path, form)), row ? t("Saved {name}.", { name: saved }) : t("Added {name}.", { name: saved }));
   }
 
   async function remove() {
-    if ((await ask({ title: `Delete ${name}?`, text: kind.removal(row), action: `Delete ${kind.one}`, back: "Keep it", danger: true })) === null) return;
-    run(() => api.delete(`${kind.path}/${row._id}`), `Deleted ${name}.`);
+    if ((await ask({ title: t("Delete {name}?", { name }), text: kind.removal(t, row), action: t(kind.del), back: t("Keep it"), danger: true })) === null) return;
+    run(() => api.delete(`${kind.path}/${row._id}`), t("Deleted {name}.", { name }));
   }
 
   async function leave() {
-    if (changed && (await ask({ title: "Discard your changes?", text: "What you have typed will be lost.", action: "Discard", back: "Keep editing", danger: true })) === null) return;
+    if (changed && (await ask({ title: t("Discard your changes?"), text: t("What you have typed will be lost."), action: t("Discard"), back: t("Keep editing"), danger: true })) === null) return;
     onClose();
   }
 
@@ -103,21 +115,21 @@ function RecordDialog({ kind, row, onClose, onDone }) {
     <>
       <Modal
         side={Boolean(row)}
-        title={`${row ? "Edit" : "Add"} ${kind.one}`}
-        subtitle={row ? `${name} · ${agentsText(row.agents)}` : undefined}
+        title={t(row ? kind.edit : kind.add)}
+        subtitle={row ? `${name} · ${agentsText(row.agents, t)}` : undefined}
         onClose={leave}
         footer={
           <>
-            <button type="button" className="btn-ghost" onClick={leave}>Cancel</button>
-            <button type="submit" form="record-form" className="btn-primary" disabled={busy || (Boolean(row) && !changed)}>{busy ? "Working..." : row ? "Save changes" : `Add ${kind.one}`}</button>
+            <button type="button" className="btn-ghost" onClick={leave}>{t("Cancel")}</button>
+            <button type="submit" form="record-form" className="btn-primary" disabled={busy || (Boolean(row) && !changed)}>{busy ? t("Working...") : row ? t("Save changes") : t(kind.add)}</button>
           </>
         }
       >
         <Fields kind={kind} form={form} setForm={setForm} onSubmit={save} error={error} />
         {row && (
-          <section aria-label="Delete" className="flex flex-wrap items-center justify-between gap-3 border-t border-hair pt-5">
-            <p className="min-w-0 flex-1 basis-52 text-xs text-muted">{kind.removing}</p>
-            <button type="button" className="btn-ghost btn-sm !text-bad !ring-bad/40 hover:!bg-bad-soft" disabled={busy} onClick={remove}>Delete {kind.one}</button>
+          <section aria-label={t("Delete")} className="flex flex-wrap items-center justify-between gap-3 border-t border-hair pt-5">
+            <p className="min-w-0 flex-1 basis-52 text-xs text-muted">{t(kind.removing)}</p>
+            <button type="button" className="btn-ghost btn-sm !text-bad !ring-bad/40 hover:!bg-bad-soft" disabled={busy} onClick={remove}>{t(kind.del)}</button>
           </section>
         )}
       </Modal>
@@ -127,6 +139,7 @@ function RecordDialog({ kind, row, onClose, onDone }) {
 }
 
 function Records({ kind }) {
+  const t = useT();
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -145,36 +158,36 @@ function Records({ kind }) {
   const open = (row) => { setNotice(null); setEditing(row); };
 
   return (
-    <section aria-label={kind.title} className="space-y-3">
+    <section aria-label={t(kind.title)} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="section-title">{kind.title}</h2>
-        <button type="button" className="btn-primary btn-sm" onClick={() => open("new")}>Add {kind.one}</button>
+        <h2 className="section-title">{t(kind.title)}</h2>
+        <button type="button" className="btn-primary btn-sm" onClick={() => open("new")}>{t(kind.add)}</button>
       </div>
       {notice && <div role="status" className="notice-ok">{notice}</div>}
       {error && <div role="alert" className="notice-bad">{error}</div>}
       {!rows && !error && <Loader />}
       {rows && rows.length >= TOOLS_FROM && (
         <div className="flex">
-          <SearchField id={`${first}-${kind.title}-search`} value={text} onChange={setText} placeholder={kind.fields.map(([, , heading]) => heading).join(" or ")} />
+          <SearchField id={`${first}-${kind.title}-search`} value={text} onChange={setText} placeholder={t(kind.search)} />
         </div>
       )}
-      {rows && rows.length === 0 && <div className="card p-6 text-sm text-ink-soft">{kind.empty}</div>}
+      {rows && rows.length === 0 && <div className="card p-6 text-sm text-ink-soft">{t(kind.empty)}</div>}
       {rows && rows.length > 0 && (
         found.length === 0 ? (
-          <div className="card p-6 text-sm text-ink-soft">Nothing here matches.</div>
+          <div className="card p-6 text-sm text-ink-soft">{t("Nothing here matches.")}</div>
         ) : (
           <>
             <RowList
               rows={page.rows}
               nameOf={(row) => row[first]}
-              openLabel={(row) => `Manage ${row[first]}`}
+              openLabel={(row) => t("Manage {name}", { name: row[first] })}
               onOpen={open}
               grid="lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_8rem_1.5rem]"
               stack="grid-cols-1 sm:grid-cols-2"
-              lead={{ head: kind.fields[0][2], title: (row) => row[first] }}
+              lead={{ head: t(kind.fields[0][2]), title: (row) => row[first] }}
               columns={[
-                { head: kind.fields[1][2], cell: (row) => <div className="break-words">{row[second]}</div> },
-                { head: "Agents", cell: (row) => (row.agents ? <span className="tabular-nums">{agentsText(row.agents)}</span> : <span className="text-muted">No agents</span>) },
+                { head: t(kind.fields[1][2]), cell: (row) => <div className="break-words">{row[second]}</div> },
+                { head: t("Agents"), cell: (row) => (row.agents ? <span className="tabular-nums">{agentsText(row.agents, t)}</span> : <span className="text-muted">{t("No agents")}</span>) },
               ]}
             />
             <Pager {...page} onPage={page.setPage} />
@@ -190,23 +203,24 @@ function Records({ kind }) {
 
 /** Where the platform admin keeps the merchant codes buyers pay to and the points of sale agents work at. */
 export default function MerchantsPage() {
+  const t = useT();
   const [user, setUser] = useState(undefined);
   useEffect(() => setUser(getSession()?.user || null), []);
 
   if (user === undefined) return null;
   if (user?.role !== "admin") {
     return (
-      <Message title="Admins only" text="Merchants and points of sale are managed by platform admins.">
-        <Link href={user ? "/organiser" : "/admin"} className="btn-primary">{user ? "My events" : "Log in"}</Link>
+      <Message title={t("Admins only")} text={t("Merchants and points of sale are managed by platform admins.")}>
+        <Link href={user ? "/organiser" : "/admin"} className="btn-primary">{user ? t("My events") : t("Log in")}</Link>
       </Message>
     );
   }
   return (
     <main className="page py-9 space-y-8">
       <div className="space-y-1">
-        <h1 className="page-title">Merchants</h1>
+        <h1 className="page-title">{t("Merchants")}</h1>
         <p className="text-sm text-ink-soft">
-          The merchant codes buyers pay to, and the points of sale your agents work at. Give them to agents on the <Link href="/organiser/staff" className="link">Team</Link> page.
+          {t("The merchant codes buyers pay to, and the points of sale your agents work at. Give them to agents on the {page} page.", { page: <Link href="/organiser/staff" className="link">{t("Team")}</Link> })}
         </p>
       </div>
       {KINDS.map((kind) => <Records key={kind.path} kind={kind} />)}

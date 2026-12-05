@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { API_URL } from "../lib/api";
+import { API_URL, reach } from "../lib/api";
+import { useT } from "../lib/i18n/client";
+import { languageHeader } from "../lib/i18n/language";
 import { readError, setSession } from "../lib/session";
 import PhoneField from "../components/PhoneField";
 import useCountries from "../hooks/useCountries";
@@ -10,6 +12,7 @@ import usePhoneInput from "../hooks/usePhoneInput";
 import Message from "../components/Message";
 
 export default function Signup() {
+  const t = useT();
   const router = useRouter();
   const [form, setForm] = useState({ organisation: "", firstName: "", lastName: "", email: "", password: "" });
   const phone = usePhoneInput(useCountries());
@@ -24,11 +27,11 @@ export default function Signup() {
     e.preventDefault();
     setError(null);
     if (!form.organisation || !form.firstName || !form.email || !form.password) {
-      setError("Organisation, first name, email and password are required.");
+      setError(t("Organisation, first name, email and password are required."));
       return;
     }
     if (form.password.length < 6) {
-      setError("Use a password of at least 6 characters.");
+      setError(t("Use a password of at least 6 characters."));
       return;
     }
     const wrong = phone.problem();
@@ -38,9 +41,9 @@ export default function Signup() {
     }
     const number = phone.value.trim() ? phone.read() : null;
     setSubmitting(true);
-    fetch(`${API_URL}/users/register`, {
+    reach(`${API_URL}/users/register`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...languageHeader() },
       body: JSON.stringify({
         organisation: form.organisation,
         firstName: form.firstName,
@@ -51,7 +54,7 @@ export default function Signup() {
       }),
     })
       .then(async (res) => {
-        if (!res.ok) throw Error(await readError(res, "Could not create the account"));
+        if (!res.ok) throw Error(await readError(res, t("Could not create the account")));
         return res.json();
       })
       .then((result) => {
@@ -65,8 +68,8 @@ export default function Signup() {
 
   if (waiting) {
     return (
-      <Message title="Account created" text={waiting}>
-        <Link href="/" className="btn-primary">Back to events</Link>
+      <Message title={t("Account created")} text={waiting}>
+        <Link href="/" className="btn-primary">{t("Back to events")}</Link>
       </Message>
     );
   }
@@ -75,50 +78,50 @@ export default function Signup() {
     <main className="hero flex-1">
       <div className="page py-12 sm:py-16 grid gap-10 lg:grid-cols-[1fr_460px] items-start">
       <section className="space-y-5 max-w-prose">
-        <h1 className="text-4xl sm:text-5xl leading-[1.12]">Sell tickets for your event</h1>
+        <h1 className="text-4xl sm:text-5xl leading-[1.12]">{t("Sell tickets for your event")}</h1>
         <p className="text-ink-soft">
-          Publish an event in minutes, take mobile money payments, and follow sales live. Every ticket carries a QR code your team scans at the gate.
+          {t("Publish an event in minutes, take mobile money payments, and follow sales live. Every ticket carries a QR code your team scans at the gate.")}
         </p>
         <ul className="space-y-2 text-sm text-ink-soft list-disc pl-5 marker:text-brand">
-          <li>As many events and ticket packages as you need.</li>
-          <li>A dashboard per event: sales, revenue, who has checked in.</li>
-          <li>Buyers get their ticket by SMS the moment they pay.</li>
+          <li>{t("As many events and ticket packages as you need.")}</li>
+          <li>{t("A dashboard per event: sales, revenue, who has checked in.")}</li>
+          <li>{t("Buyers get their ticket by SMS the moment they pay.")}</li>
         </ul>
       </section>
       <form className="card p-6 sm:p-8 space-y-4" onSubmit={submit}>
         <div>
-          <label htmlFor="organisation" className="label">Organisation or promoter name</label>
-          <input id="organisation" className="input" value={form.organisation} onChange={set("organisation")} placeholder="TikEventz Ltd" />
+          <label htmlFor="organisation" className="label">{t("Organisation or promoter name")}</label>
+          <input id="organisation" className="input" value={form.organisation} onChange={set("organisation")} placeholder={t("TikEventz Ltd")} />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="firstName" className="label">First name</label>
+            <label htmlFor="firstName" className="label">{t("First name")}</label>
             <input id="firstName" className="input" value={form.firstName} onChange={set("firstName")} autoComplete="given-name" />
           </div>
           <div>
-            <label htmlFor="lastName" className="label">Last name</label>
+            <label htmlFor="lastName" className="label">{t("Last name")}</label>
             <input id="lastName" className="input" value={form.lastName} onChange={set("lastName")} autoComplete="family-name" />
           </div>
         </div>
         <div>
-          <label htmlFor="email" className="label">Email (your username)</label>
+          <label htmlFor="email" className="label">{t("Email (your username)")}</label>
           <input id="email" type="email" className="input" value={form.email} onChange={set("email")} autoComplete="email" />
         </div>
         <div>
-          <label htmlFor="phone" className="label">Phone (optional)</label>
+          <label htmlFor="phone" className="label">{t("Phone (optional)")}</label>
           <PhoneField id="phone" phone={phone} />
         </div>
         <div>
-          <label htmlFor="password" className="label">Password</label>
+          <label htmlFor="password" className="label">{t("Password")}</label>
           <input id="password" type="password" className="input" value={form.password} onChange={set("password")} autoComplete="new-password" />
         </div>
         {error && <div role="alert" className="notice-bad">{error}</div>}
         <button type="submit" disabled={submitting} className="btn-primary btn-lg w-full">
-          {submitting ? "Creating your account..." : "Create account"}
+          {submitting ? t("Creating your account...") : t("Create account")}
         </button>
-        <p className="text-sm text-ink-soft">New accounts are activated by our team before the first login.</p>
+        <p className="text-sm text-ink-soft">{t("New accounts are activated by our team before the first login.")}</p>
         <p className="text-sm text-ink-soft">
-          Already have an account? <Link href="/admin" className="link">Log in</Link>
+          {t("Already have an account?")} <Link href="/admin" className="link">{t("Log in")}</Link>
         </p>
       </form>
       </div>

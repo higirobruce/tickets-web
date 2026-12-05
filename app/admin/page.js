@@ -2,8 +2,10 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { API_URL } from "../lib/api";
+import { API_URL, reach } from "../lib/api";
+import { useT } from "../lib/i18n/client";
 import AuthShell from "../components/AuthShell";
+import { languageHeader } from "../lib/i18n/language";
 import { getSession, homeFor, readError, setSession, takeSignOutReason } from "../lib/session";
 
 /**
@@ -12,6 +14,7 @@ import { getSession, homeFor, readError, setSession, takeSignOutReason } from ".
  * to embed the form inline.
  */
 export default function Admin({ onLogin, dashboard = true }) {
+  const t = useT();
   let [username, setUsername] = useState("");
   let [password, setPassword] = useState("");
   let [error, setError] = useState(null);
@@ -29,17 +32,17 @@ export default function Admin({ onLogin, dashboard = true }) {
     e?.preventDefault();
     setError(null);
     if (!username || !password) {
-      setError("Enter your username and password.");
+      setError(t("Enter your username and password."));
       return;
     }
     setSigningIn(true);
-    fetch(`${API_URL}/users/login`, {
+    reach(`${API_URL}/users/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...languageHeader() },
       body: JSON.stringify({ username, password }),
     })
       .then(async (res) => {
-        if (!res.ok) throw Error(await readError(res, "Check username/password"));
+        if (!res.ok) throw Error(await readError(res, t("Check username/password")));
         return res.json();
       })
       .then((session) => {
@@ -55,25 +58,25 @@ export default function Admin({ onLogin, dashboard = true }) {
   const form = (
     <form className="card p-6 sm:p-8 space-y-4 w-full max-w-md" onSubmit={login}>
       <div className="space-y-1">
-        <h1 className="font-display font-medium text-2xl">Log in</h1>
-        <p className="text-sm text-ink-soft">For organisers, gate staff, agents and admins.</p>
+        <h1 className="font-display font-medium text-2xl">{t("Log in")}</h1>
+        <p className="text-sm text-ink-soft">{t("For organisers, gate staff, agents and admins.")}</p>
       </div>
       <div>
-        <label htmlFor="email" className="label">Your username</label>
-        <input id="email" type="text" className="input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="you@example.com" autoComplete="username" />
+        <label htmlFor="email" className="label">{t("Your username")}</label>
+        <input id="email" type="text" className="input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={t("you@example.com")} autoComplete="username" />
       </div>
       <div>
-        <label htmlFor="password" className="label">Password</label>
+        <label htmlFor="password" className="label">{t("Password")}</label>
         <input id="password" type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
       </div>
       {error && <div role="alert" className="notice-bad">{error}</div>}
-      <div className="text-right text-sm"><Link href="/forgot" className="link">Forgot password?</Link></div>
+      <div className="text-right text-sm"><Link href="/forgot" className="link">{t("Forgot password?")}</Link></div>
       <button type="submit" disabled={signingIn} className="btn-primary btn-lg w-full">
-        {signingIn ? "Signing in..." : "Sign in"}
+        {signingIn ? t("Signing in...") : t("Sign in")}
       </button>
       <p className="text-sm text-ink-soft">
-        Organising an event?{" "}
-        <Link href="/signup" className="link">Create an organiser account</Link>
+        {t("Organising an event?")}{" "}
+        <Link href="/signup" className="link">{t("Create an organiser account")}</Link>
       </p>
     </form>
   );

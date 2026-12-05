@@ -5,9 +5,11 @@ import Admin from "../admin/page";
 import { getSession, onSessionChange } from "../lib/session";
 import AuthShell from "./AuthShell";
 import Message from "./Message";
+import { useT } from "../lib/i18n/client";
 
 /** Everything under /organiser needs an organiser or admin session. */
 export default function OrganiserGuard({ children }) {
+  const t = useT();
   const [user, setUser] = useState(undefined);
 
   useEffect(() => {
@@ -27,8 +29,8 @@ export default function OrganiserGuard({ children }) {
   if (user.role === "staff" || user.role === "agent") {
     const gate = user.role === "staff";
     return (
-      <Message title="Organisers only" text={`${gate ? "Gate staff" : "Agent"} accounts do not manage events.`}>
-        <Link href={gate ? "/scan" : "/agent"} className="btn-primary">{gate ? "Scan tickets" : "Merchant payments"}</Link>
+      <Message title={t("Organisers only")} text={gate ? t("Gate staff accounts do not manage events.") : t("Agent accounts do not manage events.")}>
+        <Link href={gate ? "/scan" : "/agent"} className="btn-primary">{gate ? t("Scan tickets") : t("Merchant payments")}</Link>
       </Message>
     );
   }

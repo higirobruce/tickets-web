@@ -7,11 +7,12 @@ import QrScanner from "../components/QrScanner";
 import AuthShell from "../components/AuthShell";
 import Loader from "../components/Loader";
 import Message from "../components/Message";
-import { eventTime, formatRange } from "../lib/format";
 import { EVENT_STATES, endOf, eventState, isOver } from "../lib/events";
+import { msg } from "../lib/i18n/core";
+import { useT } from "../lib/i18n/client";
 import { SearchField } from "../components/ListTools";
 import AuthImage from "../components/AuthImage";
-import { looksLikeBadge } from "../lib/badges";
+import { looksLikeBadge, orgName, zonesShown } from "../lib/badges";
 import { ticketRef } from "../lib/tickets";
 import { beep, enableSound } from "../lib/beep";
 import { api } from "../lib/api";
@@ -32,44 +33,48 @@ const LOOKS = {
   bad: { panel: "bg-bad/95 text-white", Icon: XCircleIcon, text: "text-bad", tone: "bad", muted: "text-white/85" },
 };
 
-/** What a refusal from the server means at the gate. */
-function refusal(err) {
-  const message = `${err.message || err}`;
-  if (/already admitted/i.test(message)) return { kind: "warn", title: "Already used", detail: message };
-  if (/This ticket is for|not for one of your/i.test(message)) return { kind: "bad", title: "Wrong event", detail: message };
-  if (/not assigned/i.test(message)) return { kind: "bad", title: "Not your event", detail: message };
-  if (/not found|not a ticket/i.test(message)) return { kind: "bad", title: "Unknown ticket", detail: message };
-  return { kind: "bad", title: "Not admitted", detail: message };
+/**
+ * What a refusal from the server means at the gate. The server names the reason in `refusal`, so the
+ * heading does not depend on the language of its sentence.
+ */
+const REFUSALS = {
+  used: msg("Already used"),
+  revoked: msg("Badge revoked"),
+  "other-event": msg("Wrong event"),
+  "not-assigned": msg("Not your event"),
+};
+
+function refusal(t, err, unknown = msg("Unknown ticket")) {
+  const reason = err.data?.refusal;
+  const title = reason === "unknown" ? unknown : REFUSALS[reason] || msg("Not admitted");
+  return { kind: reason === "used" ? "warn" : "bad", title: t(title), detail: `${err.message || err}` };
 }
 
 /** What a refusal of a staff badge means at the gate; the server names the person when it knows them. */
-function badgeRefusal(err) {
-  const message = `${err.message || err}`;
+function badgeRefusal(t, err) {
   const badge = err.data?.badge;
-  const base = badge ? { badge, logTitle: `Staff · ${badge.fullName}` } : {};
-  if (/revoked/i.test(message)) return { ...base, kind: "bad", title: "Badge revoked", detail: message };
-  if (/This badge is for|not for one of your/i.test(message)) return { ...base, kind: "bad", title: "Wrong event", detail: message };
-  if (/not assigned/i.test(message)) return { kind: "bad", title: "Not your event", detail: message };
-  if (/not found|not a staff badge/i.test(message)) return { kind: "bad", title: "Unknown badge", detail: message };
-  return { ...base, kind: "bad", title: "Not admitted", detail: message };
+  const base = badge ? { badge, logTitle: t("Staff · {name}", { name: badge.fullName }) } : {};
+  return { ...base, ...refusal(t, err, msg("Unknown badge")) };
 }
 
 function EventButton({ event, onChoose }) {
+  const t = useT();
   const state = EVENT_STATES[eventState(event)];
   return (
     <button type="button" onClick={() => onChoose(event)} className="card w-full p-4 text-left flex items-start justify-between gap-3 cursor-pointer hover:ring-2 hover:ring-brand/60">
       <span className="min-w-0 space-y-0.5">
         <span className="block font-display font-medium text-lg break-words">{event.title}</span>
-        <span className="block text-sm text-ink-soft">{formatRange(event.date, endOf(event))}</span>
+        <span className="block text-sm text-ink-soft">{t.range(event.date, endOf(event))}</span>
         {event.location && <span className="block text-sm text-ink-soft break-words">{event.location}</span>}
       </span>
-      <span className={`${state.chip} shrink-0`}>{state.label}</span>
+      <span className={`${state.chip} shrink-0`}>{t(state.label)}</span>
     </button>
   );
 }
 
 /** Pick the event this gate is for. Nothing is scanned until one is chosen. */
 function Choose({ events, onChoose }) {
+  const t = useT();
   const [text, setText] = useState("");
   const needle = text.trim().toLowerCase();
   const shown = needle ? events.filter((e) => [e.title, e.location].filter(Boolean).join(" ").toLowerCase().includes(needle)) : events;
@@ -77,17 +82,17 @@ function Choose({ events, onChoose }) {
   const other = shown.filter((e) => !soon(e));
   const list = (items) => <div className="space-y-3">{items.map((e) => <EventButton key={e._id} event={e} onChoose={onChoose} />)}</div>;
   return (
-    <section aria-label="Choose an event" className="space-y-4">
+    <section aria-label={t("Choose an event")} className="space-y-4">
       <div className="space-y-1">
-        <h2 className="font-display font-medium text-xl">Which event are you scanning?</h2>
-        <p className="text-sm text-ink-soft">Tickets for any other event will be refused.</p>
+        <h2 className="font-display font-medium text-xl">{t("Which event are you scanning?")}</h2>
+        <p className="text-sm text-ink-soft">{t("Tickets for any other event will be refused.")}</p>
       </div>
-      {events.length > 8 && <SearchField id="scan-event-search" value={text} onChange={setText} placeholder="Event name or place" />}
-      {shown.length === 0 && <p className="text-sm text-ink-soft">No event matches.</p>}
+      {events.length > 8 && <SearchField id="scan-event-search" value={text} onChange={setText} placeholder={t("Event name or place")} />}
+      {shown.length === 0 && <p className="text-sm text-ink-soft">{t("No event matches.")}</p>}
       {main.length > 0 && list(main)}
       {other.length > 0 && (
         <details open={main.length === 0 || Boolean(needle)} className="space-y-3">
-          <summary className="cursor-pointer text-sm font-medium text-brand">{main.length ? `Other events (${other.length})` : "Events"}</summary>
+          <summary className="cursor-pointer text-sm font-medium text-brand">{main.length ? t("Other events ({count})", { count: other.length }) : t("Events")}</summary>
           <div className="pt-3">{list(other)}</div>
         </details>
       )}
@@ -96,14 +101,17 @@ function Choose({ events, onChoose }) {
 }
 
 function Counter({ count }) {
+  const t = useT();
   if (!count) return <div className="h-5" aria-hidden="true" />;
   const share = count.total ? Math.min(100, Math.round((count.admitted / count.total) * 100)) : 0;
   return (
     <div className="space-y-1.5">
       <p className="text-sm">
-        {count.total ? <><strong className="tabular-nums">{count.admitted.toLocaleString()}</strong> admitted of {count.total.toLocaleString()} ticket{count.total === 1 ? "" : "s"}</> : "No tickets sold yet"}
+        {count.total
+          ? t.n(count.total, "{admitted} admitted of {total} ticket", "{admitted} admitted of {total} tickets", { admitted: <strong className="tabular-nums">{t.num(count.admitted)}</strong>, total: t.num(count.total) })
+          : t("No tickets sold yet")}
       </p>
-      <div role="progressbar" aria-label="Admitted" aria-valuemin={0} aria-valuemax={count.total} aria-valuenow={count.admitted} className="h-2 rounded-full bg-mist overflow-hidden">
+      <div role="progressbar" aria-label={t("Admitted")} aria-valuemin={0} aria-valuemax={count.total} aria-valuenow={count.admitted} className="h-2 rounded-full bg-mist overflow-hidden">
         <div className="h-full bg-ok transition-[width]" style={{ width: `${share}%` }} />
       </div>
     </div>
@@ -115,6 +123,7 @@ function Counter({ count }) {
  * codes (or type the code): each is admitted in one call, with a big result and the running count.
  */
 export default function ScanPage() {
+  const t = useT();
   const [user, setUser] = useState(undefined);
   const [events, setEvents] = useState(null);
   const [chosen, setChosen] = useState(null); // an event id
@@ -206,9 +215,9 @@ export default function ScanPage() {
     if (looksLikeBadge(code)) {
       try {
         const res = await api.post(`/badges/scan?event=${chosen}`, { code });
-        show({ kind: "ok", title: res.badge.fullName, logTitle: `Staff · ${res.badge.fullName}`, badge: res.badge, detail: `${res.badge.staffId}${res.badge.organisation ? ` · ${res.badge.organisation}` : ""}` });
+        show({ kind: "ok", title: res.badge.fullName, logTitle: t("Staff · {name}", { name: res.badge.fullName }), badge: res.badge, detail: `${res.badge.staffId}${res.badge.organisation ? ` · ${orgName(res.badge.organisation, t)}` : ""}` });
       } catch (err) {
-        show(badgeRefusal(err));
+        show(badgeRefusal(t, err));
       } finally {
         setBusy(false);
       }
@@ -217,9 +226,9 @@ export default function ScanPage() {
     try {
       const res = await api.post(`/tickets/scan/${encodeURIComponent(code)}?event=${chosen}`);
       setCount((c) => (c ? { ...c, admitted: c.admitted + 1 } : c));
-      show({ kind: "ok", title: <>Admit ticket <span className="whitespace-nowrap">{ticketRef(res.ticket)}</span></>, detail: `${res.ticket.ticketPackage?.title || ""} · ${res.event?.title || ""}` });
+      show({ kind: "ok", title: t("Admit ticket {code}", { code: <span className="whitespace-nowrap">{ticketRef(res.ticket)}</span> }), detail: `${res.ticket.ticketPackage?.title || ""} · ${res.event?.title || ""}` });
     } catch (err) {
-      show(refusal(err));
+      show(refusal(t, err));
     } finally {
       setBusy(false);
     }
@@ -236,15 +245,15 @@ export default function ScanPage() {
   if (!user) {
     return (
       <AuthShell>
-        <p className="text-sm text-ink-soft">Gate staff: log in to start scanning.</p>
+        <p className="text-sm text-ink-soft">{t("Gate staff: log in to start scanning.")}</p>
         <Admin dashboard={false} onLogin={(u) => setUser(u)} />
       </AuthShell>
     );
   }
   if (user.role === "agent") {
     return (
-      <Message title="Agents confirm payments" text="Scanning tickets is for gate staff, organisers and admins.">
-        <Link href="/agent" className="btn-primary">Merchant payments</Link>
+      <Message title={t("Agents confirm payments")} text={t("Scanning tickets is for gate staff, organisers and admins.")}>
+        <Link href="/agent" className="btn-primary">{t("Merchant payments")}</Link>
       </Message>
     );
   }
@@ -253,7 +262,7 @@ export default function ScanPage() {
   return (
     <main className="page py-6 max-w-xl mx-auto space-y-4">
       <div className="flex items-baseline justify-between">
-        <h1 className="font-display font-medium text-2xl">Scan tickets</h1>
+        <h1 className="font-display font-medium text-2xl">{t("Scan tickets")}</h1>
         <span className="text-xs text-ink-soft truncate pl-3">{user.email}</span>
       </div>
 
@@ -262,7 +271,7 @@ export default function ScanPage() {
 
       {events && events.length === 0 && (
         <div className="notice-warn">
-          {user.role === "staff" ? "You are not assigned to any upcoming event. Ask your organiser or the admin to add you." : "You have no upcoming events to scan for."}
+          {user.role === "staff" ? t("You are not assigned to any upcoming event. Ask your organiser or the admin to add you.") : t("You have no upcoming events to scan for.")}
         </div>
       )}
 
@@ -270,19 +279,19 @@ export default function ScanPage() {
 
       {event && (
         <>
-          <section aria-label="Event being scanned" className="card p-4 space-y-3">
+          <section aria-label={t("Event being scanned")} className="card p-4 space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-xs text-ink-soft">Scanning for</div>
+                <div className="text-xs text-ink-soft">{t("Scanning for")}</div>
                 <h2 className="font-display font-medium text-lg break-words">{event.title}</h2>
-                <div className="text-sm text-ink-soft">{eventTime(event.date).format("ddd D MMM, HH:mm")}{event.location ? ` · ${event.location}` : ""}</div>
+                <div className="text-sm text-ink-soft">{t.date(event.date, "ddd D MMM, HH:mm")}{event.location ? ` · ${event.location}` : ""}</div>
               </div>
-              {events.length > 1 && <button type="button" className="btn-ghost btn-sm shrink-0" onClick={change}>Change</button>}
+              {events.length > 1 && <button type="button" className="btn-ghost btn-sm shrink-0" onClick={change}>{t("Change")}</button>}
             </div>
             <Counter count={count} />
             <label className="flex items-center gap-2 text-sm text-ink-soft cursor-pointer w-fit">
               <input type="checkbox" className="accent-brand" checked={sound} onChange={(e) => toggleSound(e.target.checked)} />
-              Play a sound for each scan
+              {t("Play a sound for each scan")}
             </label>
           </section>
 
@@ -303,34 +312,34 @@ export default function ScanPage() {
                 ) : (
                   <look.Icon aria-hidden="true" className="w-20 h-20" />
                 )}
-                {result.badge && result.kind === "ok" && <div className={`mt-2 text-xs font-semibold tracking-widest ${look.muted}`}>STAFF</div>}
+                {result.badge && result.kind === "ok" && <div className={`mt-2 text-xs font-semibold tracking-widest ${look.muted}`}>{t("STAFF")}</div>}
                 <div className="font-display font-semibold text-3xl mt-2">{result.title}</div>
                 {result.badge && result.kind !== "ok" && <div className="mt-1 text-xl font-semibold">{result.badge.fullName}</div>}
                 {result.badge && (
                   <>
-                    <span className="mt-2 inline-block rounded-full px-3 py-0.5 text-sm font-semibold ring-2 ring-white/70" style={{ background: result.badge.color, color: result.badge.ink }}>{result.badge.roleLabel}</span>
-                    {result.kind === "ok" && <div className={`text-sm mt-2 ${look.muted}`}>Access: {result.badge.zones.join(", ") || "none"}</div>}
+                    <span className="mt-2 inline-block rounded-full px-3 py-0.5 text-sm font-semibold ring-2 ring-white/70" style={{ background: result.badge.color, color: result.badge.ink }}>{t(result.badge.roleLabel)}</span>
+                    {result.kind === "ok" && <div className={`text-sm mt-2 ${look.muted}`}>{t("Access: {zones}", { zones: zonesShown(result.badge.zones, t) || t("none") })}</div>}
                   </>
                 )}
                 <div className={`text-sm mt-1 ${look.muted}`}>{result.detail}</div>
-                <div className={`text-xs mt-4 ${look.muted}`}>Tap to scan the next one</div>
+                <div className={`text-xs mt-4 ${look.muted}`}>{t("Tap to scan the next one")}</div>
               </div>
             )}
           </QrScanner>
 
           <form onSubmit={submitManual} className="flex gap-2">
             <input
-              aria-label="Ticket code"
+              aria-label={t("Ticket code")}
               autoCapitalize="characters"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
               className="input"
-              placeholder="Or type the ticket code or staff ID"
+              placeholder={t("Or type the ticket code or staff ID")}
               value={manual}
               onChange={(e) => setManual(e.target.value)}
             />
-            <button type="submit" className="btn-secondary" disabled={busy}>Admit</button>
+            <button type="submit" className="btn-secondary" disabled={busy}>{t("Admit")}</button>
           </form>
 
           {log.length > 0 && (
@@ -339,7 +348,7 @@ export default function ScanPage() {
                 <div key={i} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
                   <span className={`shrink-0 font-medium ${LOOKS[entry.kind].text}`}>{entry.logTitle || entry.title}</span>
                   <span className="text-ink-soft truncate">{entry.detail}</span>
-                  <span className="text-xs text-ink-soft tabular-nums shrink-0">{eventTime(entry.at).format("HH:mm:ss")}</span>
+                  <span className="text-xs text-ink-soft tabular-nums shrink-0">{t.date(entry.at, "HH:mm:ss")}</span>
                 </div>
               ))}
             </div>

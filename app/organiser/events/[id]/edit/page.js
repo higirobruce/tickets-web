@@ -6,8 +6,10 @@ import Breadcrumb from "@/app/components/Breadcrumb";
 import Loader from "@/app/components/Loader";
 import { api } from "@/app/lib/api";
 import { managePath } from "@/app/lib/events";
+import { useT } from "@/app/lib/i18n/client";
 
 export default function EditEvent() {
+  const t = useT();
   const { id } = useParams();
   const router = useRouter();
   const [event, setEvent] = useState(null);
@@ -25,8 +27,8 @@ export default function EditEvent() {
 
   return (
     <main className="page py-7 space-y-5">
-      <Breadcrumb items={[["Events", "/organiser"], ...(event ? [[event.title, managePath(event)]] : []), ["Edit"]]} />
-      <h1 className="page-title">Edit event</h1>
+      <Breadcrumb items={[[t("Events"), "/organiser"], ...(event ? [[event.title, managePath(event)]] : []), [t("Edit")]]} />
+      <h1 className="page-title">{t("Edit event")}</h1>
       {error && <div className="notice-bad">{error}</div>}
       {!event && !error && <Loader />}
       {event && <EventForm event={event} />}

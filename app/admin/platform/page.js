@@ -12,34 +12,36 @@ import OrganiserPanel from "@/app/components/OrganiserPanel";
 import { useConfirm } from "@/app/components/Confirm";
 import { FilterField, SearchField } from "@/app/components/ListTools";
 import usePage from "@/app/hooks/usePage";
-import { eventTime, formatDateTime } from "@/app/lib/format";
+import { msg } from "@/app/lib/i18n/core";
+import { useT } from "@/app/lib/i18n/client";
 import { eventPath, managePath, saleState } from "@/app/lib/events";
 import { nameOf, revenueText, STATUS, statusOf } from "@/app/lib/organisers";
 
-const SHOW_STATUS = [["", "All organisers"], ["pending", "Waiting for approval"], ["active", "Active"], ["deactivated", "Deactivated"]];
+const SHOW_STATUS = [["", msg("All organisers")], ["pending", msg("Waiting for approval")], ["active", msg("Active")], ["deactivated", msg("Deactivated")]];
 const TOOLS_FROM = 8; // below this many organisers, the list needs no search
 const RECENT = 5; // the rest are on the Events page
 
-const joined = (o) => eventTime(o.createdAt).format("D MMM YYYY");
+const joined = (o, t) => t.date(o.createdAt, "D MMM YYYY");
 const contact = (o) => [o.firstName, o.lastName].filter(Boolean).join(" ");
 
 /** People who signed up and cannot log in until someone says yes: first on the page, one button each. */
 function Approvals({ organisers, onApprove, onOpen }) {
+  const t = useT();
   const waiting = organisers.filter((o) => statusOf(o) === "pending");
   if (!waiting.length) return null;
   return (
-    <section aria-label="Waiting for approval" className="card overflow-hidden !ring-warn/30">
-      <h2 className="bg-warn-soft px-4 py-3 text-sm font-semibold text-warn sm:px-5">Waiting for approval ({waiting.length})</h2>
+    <section aria-label={t("Waiting for approval")} className="card overflow-hidden !ring-warn/30">
+      <h2 className="bg-warn-soft px-4 py-3 text-sm font-semibold text-warn sm:px-5">{t("Waiting for approval ({count})", { count: waiting.length })}</h2>
       <ul className="divide-y divide-hair">
         {waiting.map((o) => (
           <li key={o._id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-sm sm:px-5">
             <div className="min-w-0">
               <div className="font-semibold break-words">{nameOf(o)}</div>
-              <div className="text-xs text-muted break-words">{[contact(o), o.email, `signed up ${joined(o)}`].filter(Boolean).join(" · ")}</div>
+              <div className="text-xs text-muted break-words">{[contact(o), o.email, t("signed up {date}", { date: joined(o, t) })].filter(Boolean).join(" · ")}</div>
             </div>
             <div className="flex gap-2">
-              <button type="button" className="btn-ghost btn-sm" aria-label={`Details of ${o.email}`} onClick={() => onOpen(o)}>Details</button>
-              <button type="button" className="btn-primary btn-sm" aria-label={`Approve ${o.email}`} onClick={() => onApprove(o)}>Approve</button>
+              <button type="button" className="btn-ghost btn-sm" aria-label={t("Details of {email}", { email: o.email })} onClick={() => onOpen(o)}>{t("Details")}</button>
+              <button type="button" className="btn-primary btn-sm" aria-label={t("Approve {email}", { email: o.email })} onClick={() => onApprove(o)}>{t("Approve")}</button>
             </div>
           </li>
         ))}
@@ -49,16 +51,17 @@ function Approvals({ organisers, onApprove, onOpen }) {
 }
 
 const number = (value) => <span className="tabular-nums">{value}</span>;
-const COLUMNS = [
-  { head: "Status", cell: (o) => <span className={STATUS[statusOf(o)].chip}>{STATUS[statusOf(o)].label}</span> },
-  { head: "Events", cell: (o) => number(o.events) },
-  { head: "Paid tickets", cell: (o) => <>{number(o.paid ?? 0)}{o.complimentary > 0 && <div className="text-xs text-muted">+{o.complimentary} free</div>}</> },
-  { head: "Revenue", cell: (o) => number(revenueText(o.revenue)) },
-  { head: "Joined", cell: (o) => <span className="text-ink-soft">{joined(o)}</span> },
+const columns = (t) => [
+  { head: t("Status"), cell: (o) => <span className={STATUS[statusOf(o)].chip}>{t(STATUS[statusOf(o)].label)}</span> },
+  { head: t("Events"), cell: (o) => number(o.events) },
+  { head: t("Paid tickets"), cell: (o) => <>{number(o.paid ?? 0)}{o.complimentary > 0 && <div className="text-xs text-muted">{t.n(o.complimentary, "+{count} free", "+{count} free")}</div>}</> },
+  { head: t("Revenue"), cell: (o) => number(revenueText(o.revenue, t)) },
+  { head: t("Joined"), cell: (o) => <span className="text-ink-soft">{joined(o, t)}</span> },
 ];
 
 /** The organisers: search and filter once there are enough to need them, ten to a page, each opening on a click. */
 function Organisers({ organisers, onOpen }) {
+  const t = useT();
   const [text, setText] = useState("");
   const [show, setShow] = useState("");
   const needle = text.trim().toLowerCase();
@@ -70,27 +73,27 @@ function Organisers({ organisers, onOpen }) {
   );
   const page = usePage(found, 10, `${needle}|${show}`);
   return (
-    <section aria-label="Organisers" className="space-y-3">
-      <h2 className="section-title">Organisers</h2>
+    <section aria-label={t("Organisers")} className="space-y-3">
+      <h2 className="section-title">{t("Organisers")}</h2>
       {organisers.length >= TOOLS_FROM && (
         <div className="flex flex-wrap gap-3 items-end">
-          <SearchField id="organiser-search" value={text} onChange={setText} placeholder="Organisation, name or email" />
-          <FilterField id="organiser-show" label="Show" value={show} onChange={setShow} options={SHOW_STATUS} width="!w-52" />
+          <SearchField id="organiser-search" value={text} onChange={setText} placeholder={t("Organisation, name or email")} />
+          <FilterField id="organiser-show" label={t("Show")} value={show} onChange={setShow} options={SHOW_STATUS.map(([value, label]) => [value, t(label)])} width="!w-52" />
         </div>
       )}
       {organisers.length === 0 ? (
-        <div className="card p-6 text-sm text-ink-soft">No organisers have signed up yet.</div>
+        <div className="card p-6 text-sm text-ink-soft">{t("No organisers have signed up yet.")}</div>
       ) : found.length === 0 ? (
-        <div className="card p-6 text-sm text-ink-soft">No organiser matches. <button type="button" className="link cursor-pointer" onClick={() => { setText(""); setShow(""); }}>Show all</button></div>
+        <div className="card p-6 text-sm text-ink-soft">{t("No organiser matches.")} <button type="button" className="link cursor-pointer" onClick={() => { setText(""); setShow(""); }}>{t("Show all")}</button></div>
       ) : (
         <RowList
           rows={page.rows}
           nameOf={(o) => o.email}
-          openLabel={(o) => `Manage ${nameOf(o)}`}
+          openLabel={(o) => t("Manage {name}", { name: nameOf(o) })}
           onOpen={onOpen}
           grid="lg:grid-cols-[minmax(0,2fr)_7rem_4rem_6rem_minmax(0,1fr)_6.5rem_1.5rem]"
           lead={{
-            head: "Organisation",
+            head: t("Organisation"),
             title: nameOf,
             under: (o) => (
               <>
@@ -99,7 +102,7 @@ function Organisers({ organisers, onOpen }) {
               </>
             ),
           }}
-          columns={COLUMNS}
+          columns={columns(t)}
         />
       )}
       <Pager {...page} onPage={page.setPage} />
@@ -109,6 +112,7 @@ function Organisers({ organisers, onOpen }) {
 
 /** Platform-wide view for admins: every organiser, their sales, and recent events. */
 export default function Platform() {
+  const t = useT();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [user, setUser] = useState(null);
@@ -133,12 +137,12 @@ export default function Platform() {
   async function setStatus(account, status) {
     await api.put(`/admin/users/${account._id}/status`, { status });
     await load();
-    setNotice(`${nameOf(account)} is ${status === "active" ? "active" : "deactivated"}.`);
+    setNotice(status === "active" ? t("{name} is active.", { name: nameOf(account) }) : t("{name} is deactivated.", { name: nameOf(account) }));
   }
 
   async function approve(account) {
     setNotice(null);
-    if ((await ask({ title: `Activate ${nameOf(account)}?`, text: "They will be able to log in.", action: "Activate account" })) === null) return;
+    if ((await ask({ title: t("Activate {name}?", { name: nameOf(account) }), text: t("They will be able to log in."), action: t("Activate account") })) === null) return;
     try {
       await setStatus(account, "active");
     } catch (err) {
@@ -150,8 +154,8 @@ export default function Platform() {
 
   if (user && user.role !== "admin") {
     return (
-      <Message title="Admins only" text="This page is for platform admins.">
-        <Link href="/organiser" className="btn-primary">Events</Link>
+      <Message title={t("Admins only")} text={t("This page is for platform admins.")}>
+        <Link href="/organiser" className="btn-primary">{t("Events")}</Link>
       </Message>
     );
   }
@@ -162,24 +166,24 @@ export default function Platform() {
   const opened = organisers.find((o) => o._id === openId);
   return (
     <main className="page py-9 space-y-6">
-      <h1 className="page-title">Overview</h1>
+      <h1 className="page-title">{t("Overview")}</h1>
       {notice && <div role="status" className="notice-ok">{notice}</div>}
       <Approvals organisers={organisers} onApprove={approve} onOpen={open} />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Tile label="Organisers" value={totals.organisers} />
-        <Tile label="Waiting for approval" value={totals.pending ?? 0} />
-        <Tile label="Events" value={totals.events} />
-        <Tile label="On sale now" value={onSale ?? "—"} />
-        <Tile label="Paid tickets" value={totals.paid.toLocaleString()} />
-        <Tile label="Complimentary tickets" value={(totals.complimentary ?? 0).toLocaleString()} />
+        <Tile label={t("Organisers")} value={totals.organisers} />
+        <Tile label={t("Waiting for approval")} value={totals.pending ?? 0} />
+        <Tile label={t("Events")} value={totals.events} />
+        <Tile label={t("On sale now")} value={onSale ?? "—"} />
+        <Tile label={t("Paid tickets")} value={t.num(totals.paid)} />
+        <Tile label={t("Complimentary tickets")} value={t.num(totals.complimentary ?? 0)} />
         {(totals.revenue || []).length === 0 ? (
-          <Tile label="Revenue" value="0" />
+          <Tile label={t("Revenue")} value="0" />
         ) : (
           totals.revenue.map((r) => (
-            <Tile key={r.currency} className="col-span-2 sm:col-span-1" label={`Revenue (${r.currency})`} value={(r.amount ?? 0).toLocaleString()} />
+            <Tile key={r.currency} className="col-span-2 sm:col-span-1" label={t("Revenue ({currency})", { currency: r.currency })} value={t.num(r.amount ?? 0)} />
           ))
         )}
-        <Tile className="col-span-2 sm:col-span-1" label="Checked in" value={totals.consumed.toLocaleString()} />
+        <Tile className="col-span-2 sm:col-span-1" label={t("Checked in")} value={t.num(totals.consumed)} />
       </div>
 
       <Organisers organisers={organisers} onOpen={open} />
@@ -196,22 +200,22 @@ export default function Platform() {
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="section-title">Recent events</h2>
-          <Link href="/organiser" className="link text-sm">All events</Link>
+          <h2 className="section-title">{t("Recent events")}</h2>
+          <Link href="/organiser" className="link text-sm">{t("All events")}</Link>
         </div>
         <div className="card divide-y divide-mist">
           {recentEvents.slice(0, RECENT).map((e) => (
             <div key={e._id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
               <div>
                 <Link href={managePath(e)} className="font-medium hover:text-brand">{e.title}</Link>
-                <div className="text-ink-soft">{formatDateTime(e.date)} · {e.location} · {e.owner?.organisation || e.owner?.email || "no owner"}</div>
+                <div className="text-ink-soft">{t.date(e.date)} · {e.location} · {e.owner?.organisation || e.owner?.email || t("no owner")}</div>
               </div>
               <div className="flex items-center gap-2">
-                {e.published === false && <span className="chip-warn">Draft</span>}
+                {e.published === false && <span className="chip-warn">{t("Draft")}</span>}
                 {statusOf(e.owner) !== "active" ? (
-                  <span className="chip-warn">Off sale: organiser not active</span>
+                  <span className="chip-warn">{t("Off sale: organiser not active")}</span>
                 ) : (
-                  e.published !== false && <Link href={eventPath(e)} className="btn-ghost btn-sm">Public page</Link>
+                  e.published !== false && <Link href={eventPath(e)} className="btn-ghost btn-sm">{t("Public page")}</Link>
                 )}
               </div>
             </div>

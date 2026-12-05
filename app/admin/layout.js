@@ -1,4 +1,8 @@
-export const metadata = { title: "Log in" };
+import { getT } from "@/app/lib/i18n/server";
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: t("Log in") };
+}
 
 export default function AdminLayout({ children }) {
   return children;

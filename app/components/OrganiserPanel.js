@@ -6,7 +6,7 @@ import PhoneField from "@/app/components/PhoneField";
 import { useConfirm } from "@/app/components/Confirm";
 import useCountries from "@/app/hooks/useCountries";
 import usePhoneInput from "@/app/hooks/usePhoneInput";
-import { eventTime } from "@/app/lib/format";
+import { useT } from "@/app/lib/i18n/client";
 import { deactivationWarning, nameOf, revenueText, STATUS, statusOf } from "@/app/lib/organisers";
 
 function Figure({ label, value }) {
@@ -23,6 +23,7 @@ function Figure({ label, value }) {
  * Passwords and roles are handled elsewhere.
  */
 export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) {
+  const t = useT();
   const start = {
     organisation: account.organisation || "",
     firstName: account.firstName || "",
@@ -50,7 +51,7 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) 
     e.preventDefault();
     setError(null);
     if (!form.organisation.trim() || !form.firstName.trim() || !form.email.trim()) {
-      return setError("Organisation, first name and email are required.");
+      return setError(t("Organisation, first name and email are required."));
     }
     const body = { ...form };
     // The number is checked and sent only when it was changed, so an old one never blocks other corrections.
@@ -61,11 +62,11 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) 
       body.phoneNumber = number ? { countryCode: number.code, phone: number.local } : null;
     }
     const email = form.email.trim();
-    if (email.toLowerCase() !== (account.email || "").toLowerCase() && (await ask({ title: `Change their login to ${email}?`, text: "They log in with the new email from now on. Their password stays the same.", action: "Change email", back: "Keep editing" })) === null) return;
+    if (email.toLowerCase() !== (account.email || "").toLowerCase() && (await ask({ title: t("Change their login to {email}?", { email }), text: t("They log in with the new email from now on. Their password stays the same."), action: t("Change email"), back: t("Keep editing") })) === null) return;
     setSaving(true);
     try {
       await api.put(`/admin/users/${account._id}/profile`, body);
-      await onSaved(`Saved changes for ${form.organisation.trim()}.`);
+      await onSaved(t("Saved changes for {name}.", { name: form.organisation.trim() }));
     } catch (err) {
       setError(`${err.message || err}`);
       setSaving(false);
@@ -74,8 +75,8 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) 
 
   async function changeStatus(next) {
     const question = next === "active"
-      ? { title: `Activate ${name}?`, text: "They will be able to log in.", action: "Activate account" }
-      : { title: `Deactivate ${name}?`, text: deactivationWarning(account), action: "Deactivate account", danger: true };
+      ? { title: t("Activate {name}?", { name }), text: t("They will be able to log in."), action: t("Activate account") }
+      : { title: t("Deactivate {name}?", { name }), text: deactivationWarning(account, t), action: t("Deactivate account"), danger: true };
     if ((await ask(question)) === null) return;
     setError(null);
     try {
@@ -86,7 +87,7 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) 
   }
 
   async function leave() {
-    if (changed && (await ask({ title: "Discard your changes?", text: `The changes to ${name} have not been saved.`, action: "Discard", back: "Keep editing", danger: true })) === null) return;
+    if (changed && (await ask({ title: t("Discard your changes?"), text: t("The changes to {name} have not been saved.", { name }), action: t("Discard"), back: t("Keep editing"), danger: true })) === null) return;
     onClose();
   }
 
@@ -100,65 +101,65 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus }) 
         footer={
           <>
             {error && <div role="alert" className="notice-bad w-full">{error}</div>}
-            <button type="button" className="btn-ghost" onClick={leave}>Cancel</button>
-            <button type="submit" form="organiser-details" className="btn-primary" disabled={saving || !changed}>{saving ? "Saving..." : "Save changes"}</button>
+            <button type="button" className="btn-ghost" onClick={leave}>{t("Cancel")}</button>
+            <button type="submit" form="organiser-details" className="btn-primary" disabled={saving || !changed}>{saving ? t("Saving...") : t("Save changes")}</button>
           </>
         }
       >
         <div className="flex flex-wrap items-center gap-2">
-          <span className={STATUS[status].chip}>{STATUS[status].label}</span>
-          <span className="text-xs text-muted">Joined {eventTime(account.createdAt).format("D MMM YYYY")}</span>
+          <span className={STATUS[status].chip}>{t(STATUS[status].label)}</span>
+          <span className="text-xs text-muted">{t("Joined {date}", { date: t.date(account.createdAt, "D MMM YYYY") })}</span>
         </div>
         <dl className="grid grid-cols-3 gap-2 text-sm">
-          <Figure label="Events" value={account.events} />
-          <Figure label="Paid" value={account.paid ?? 0} />
-          <Figure label="Free" value={account.complimentary ?? 0} />
-          <div className="col-span-3"><Figure label="Revenue" value={revenueText(account.revenue)} /></div>
+          <Figure label={t("Events")} value={account.events} />
+          <Figure label={t("Paid")} value={account.paid ?? 0} />
+          <Figure label={t("Free")} value={account.complimentary ?? 0} />
+          <div className="col-span-3"><Figure label={t("Revenue")} value={revenueText(account.revenue, t)} /></div>
         </dl>
 
-        <section aria-label="Details" className="space-y-3 border-b border-hair pb-6 pt-2">
-          <h3 className="font-semibold text-[15px]">Details</h3>
+        <section aria-label={t("Details")} className="space-y-3 border-b border-hair pb-6 pt-2">
+          <h3 className="font-semibold text-[15px]">{t("Details")}</h3>
           <form id="organiser-details" onSubmit={save} noValidate className="space-y-3">
             <div>
-              <label htmlFor="o-organisation" className="label">Organisation or promoter name</label>
+              <label htmlFor="o-organisation" className="label">{t("Organisation or promoter name")}</label>
               <input id="o-organisation" className="input" value={form.organisation} onChange={set("organisation")} maxLength={100} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="o-first" className="label">First name</label>
+                <label htmlFor="o-first" className="label">{t("First name")}</label>
                 <input id="o-first" className="input" value={form.firstName} onChange={set("firstName")} maxLength={100} />
               </div>
               <div>
-                <label htmlFor="o-last" className="label">Last name</label>
+                <label htmlFor="o-last" className="label">{t("Last name")}</label>
                 <input id="o-last" className="input" value={form.lastName} onChange={set("lastName")} maxLength={100} />
               </div>
             </div>
             <div>
-              <label htmlFor="o-email" className="label">Email (their username)</label>
+              <label htmlFor="o-email" className="label">{t("Email (their username)")}</label>
               <input id="o-email" type="email" className="input" value={form.email} onChange={set("email")} autoComplete="off" />
               {form.email.trim().toLowerCase() !== (account.email || "").toLowerCase() && (
-                <p role="status" className="notice-warn mt-2">They will log in with the new email from now on. Their password stays the same.</p>
+                <p role="status" className="notice-warn mt-2">{t("They will log in with the new email from now on. Their password stays the same.")}</p>
               )}
             </div>
             <div>
-              <label htmlFor="o-phone" className="label">Phone (optional)</label>
+              <label htmlFor="o-phone" className="label">{t("Phone (optional)")}</label>
               <PhoneField id="o-phone" phone={phone} />
             </div>
           </form>
         </section>
 
-        <section aria-label="Account" className="space-y-3">
-          <h3 className="font-semibold text-[15px]">Account</h3>
+        <section aria-label={t("Account")} className="space-y-3">
+          <h3 className="font-semibold text-[15px]">{t("Account")}</h3>
           {status !== "active" && (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="min-w-0 flex-1 basis-52 text-xs text-muted">{status === "pending" ? "Waiting for approval: they cannot log in yet." : "They cannot log in, and their events are off sale."}</p>
-              <button type="button" className="btn-primary btn-sm" onClick={() => changeStatus("active")}>Activate</button>
+              <p className="min-w-0 flex-1 basis-52 text-xs text-muted">{status === "pending" ? t("Waiting for approval: they cannot log in yet.") : t("They cannot log in, and their events are off sale.")}</p>
+              <button type="button" className="btn-primary btn-sm" onClick={() => changeStatus("active")}>{t("Activate")}</button>
             </div>
           )}
           {status !== "deactivated" && (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="min-w-0 flex-1 basis-52 text-xs text-muted">Signs them and their gate staff out, and takes their upcoming events off sale.</p>
-              <button type="button" className="btn-ghost btn-sm !text-bad !ring-bad/40 hover:!bg-bad-soft" onClick={() => changeStatus("deactivated")}>Deactivate</button>
+              <p className="min-w-0 flex-1 basis-52 text-xs text-muted">{t("Signs them and their gate staff out, and takes their upcoming events off sale.")}</p>
+              <button type="button" className="btn-ghost btn-sm !text-bad !ring-bad/40 hover:!bg-bad-soft" onClick={() => changeStatus("deactivated")}>{t("Deactivate")}</button>
             </div>
           )}
         </section>

@@ -9,21 +9,24 @@ import EventCard from "../components/EventCard";
 import Pager from "../components/Pager";
 import usePage from "../hooks/usePage";
 import { eventPath, eventState, managePath } from "../lib/events";
+import { msg } from "../lib/i18n/core";
+import { useT } from "../lib/i18n/client";
 
 /**
  * The tabs above the list. "Upcoming" is everything still to come or under way, so drafts and postponed
  * events show there too, labelled on their cards; the last two tabs pick them out.
  */
 const TABS = [
-  { id: "upcoming", label: "Upcoming", holds: (e, state) => state !== "ended" && state !== "cancelled", empty: "No upcoming events." },
-  { id: "past", label: "Past", holds: (e, state) => state === "ended", empty: "No past events." },
-  { id: "cancelled", label: "Cancelled", holds: (e, state) => state === "cancelled", empty: "No cancelled events." },
-  { id: "postponed", label: "Postponed", holds: (e, state) => state === "postponed", empty: "No postponed events." },
-  { id: "drafts", label: "Drafts", holds: (e) => e.published === false, empty: "No drafts." },
+  { id: "upcoming", label: msg("Upcoming"), holds: (e, state) => state !== "ended" && state !== "cancelled", empty: msg("No upcoming events.") },
+  { id: "past", label: msg("Past"), holds: (e, state) => state === "ended", empty: msg("No past events.") },
+  { id: "cancelled", label: msg("Cancelled##tab"), holds: (e, state) => state === "cancelled", empty: msg("No cancelled events.") },
+  { id: "postponed", label: msg("Postponed##tab"), holds: (e, state) => state === "postponed", empty: msg("No postponed events.") },
+  { id: "drafts", label: msg("Drafts"), holds: (e) => e.published === false, empty: msg("No drafts.") },
 ];
 const PER_PAGE = 12;
 
 export default function Events() {
+  const t = useT();
   const [events, setEvents] = useState(null);
   const [error, setError] = useState(null);
   const [user, setUser] = useState(null);
@@ -42,7 +45,7 @@ export default function Events() {
   // A search also says where else it matches. The first three tabs hold every event between them.
   const elsewhere = needle
     ? TABS.slice(0, 3)
-        .map((t) => [t, (events || []).filter((e) => !inTab.includes(e) && t.holds(e, eventState(e)) && matches(e)).length])
+        .map((other) => [other, (events || []).filter((e) => !inTab.includes(e) && other.holds(e, eventState(e)) && matches(e)).length])
         .filter(([, n]) => n > 0)
     : [];
   const page = usePage(found, PER_PAGE, `${needle}|${tab.id}`);
@@ -52,12 +55,12 @@ export default function Events() {
     <main className="page py-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="page-title">Events</h1>
+          <h1 className="page-title">{t("Events")}</h1>
           {user?.role !== "admin" && user?.organisation && <div className="text-sm text-ink-soft">{user.organisation}</div>}
         </div>
         <Link href="/organiser/events/new" className="btn-primary">
           <PlusIcon aria-hidden="true" className="size-4" />
-          New event
+          {t("New event")}
         </Link>
       </div>
 
@@ -66,25 +69,25 @@ export default function Events() {
 
       {events && !any && (
         <div className="card p-10 text-center space-y-2">
-          <div className="font-display font-medium text-xl">No events yet</div>
-          <p className="text-sm text-ink-soft">Create your first event to start selling tickets. It appears on the home page as soon as it is saved.</p>
-          <Link href="/organiser/events/new" className="btn-primary inline-flex mt-2">Create an event</Link>
+          <div className="font-display font-medium text-xl">{t("No events yet")}</div>
+          <p className="text-sm text-ink-soft">{t("Create your first event to start selling tickets. It appears on the home page as soon as it is saved.")}</p>
+          <Link href="/organiser/events/new" className="btn-primary inline-flex mt-2">{t("Create an event")}</Link>
         </div>
       )}
 
       {any && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div role="group" aria-label="Show events" className="flex flex-wrap gap-1 rounded-3xl bg-surface p-1 ring-1 ring-mist">
-            {TABS.map((t) => (
+          <div role="group" aria-label={t("Show events")} className="flex flex-wrap gap-1 rounded-3xl bg-surface p-1 ring-1 ring-mist">
+            {TABS.map((item) => (
               <button
-                key={t.id}
+                key={item.id}
                 type="button"
-                aria-pressed={t.id === tab.id}
-                onClick={() => setTab(t)}
+                aria-pressed={item.id === tab.id}
+                onClick={() => setTab(item)}
                 className="rounded-full px-4 py-2 text-sm font-medium text-ink-soft cursor-pointer hover:bg-brand-soft aria-pressed:bg-night aria-pressed:text-white"
               >
-                {t.label}
-                {t.id === tab.id && ` · ${inTab.length}`}
+                {t(item.label)}
+                {item.id === tab.id && ` · ${inTab.length}`}
               </button>
             ))}
           </div>
@@ -92,8 +95,8 @@ export default function Events() {
             <MagnifyingGlassIcon aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink-soft" />
             <input
               type="search"
-              aria-label="Search events or venues"
-              placeholder="Search events or venues"
+              aria-label={t("Search events or venues")}
+              placeholder={t("Search events or venues")}
               autoComplete="off"
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -105,9 +108,9 @@ export default function Events() {
 
       {elsewhere.length > 0 && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
-          Also matching:
-          {elsewhere.map(([t, n]) => (
-            <button key={t.id} type="button" className="btn-ghost btn-sm" onClick={() => setTab(t)}>{t.label} · {n}</button>
+          {t("Also matching:")}
+          {elsewhere.map(([item, n]) => (
+            <button key={item.id} type="button" className="btn-ghost btn-sm" onClick={() => setTab(item)}>{t(item.label)} · {n}</button>
           ))}
         </p>
       )}
@@ -115,9 +118,9 @@ export default function Events() {
       {any && found.length === 0 && (
         <div className="card p-6 text-sm text-ink-soft">
           {needle ? (
-            <>No event matches{elsewhere.length > 0 ? ` under ${tab.label}` : ""}. <button type="button" className="link" onClick={() => setText("")}>Clear the search</button></>
+            <>{elsewhere.length > 0 ? t("No event matches under {tab}.", { tab: t(tab.label) }) : t("No event matches.")} <button type="button" className="link" onClick={() => setText("")}>{t("Clear the search")}</button></>
           ) : (
-            tab.empty
+            t(tab.empty)
           )}
         </div>
       )}
@@ -132,12 +135,12 @@ export default function Events() {
               manage
               actions={
                 <>
-                  <Link href={managePath(event)} className="btn-secondary btn-sm">Open dashboard</Link>
-                  <Link href={`${managePath(event)}/edit`} className="link text-xs px-1.5">Edit</Link>
+                  <Link href={managePath(event)} className="btn-secondary btn-sm">{t("Open dashboard")}</Link>
+                  <Link href={`${managePath(event)}/edit`} className="link text-xs px-1.5">{t("Edit")}</Link>
                   {event.offSale ? (
-                    <span className="chip-warn">Off sale: organiser not active</span>
+                    <span className="chip-warn">{t("Off sale: organiser not active")}</span>
                   ) : (
-                    event.published !== false && <Link href={eventPath(event)} className="link text-xs px-1.5">Public page</Link>
+                    event.published !== false && <Link href={eventPath(event)} className="link text-xs px-1.5">{t("Public page")}</Link>
                   )}
                 </>
               }

@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "../lib/i18n/client";
 
 /**
  * Camera QR reader. Uses the browser's BarcodeDetector when present (Chrome, Android),
  * otherwise decodes frames with jsQR (Safari). Calls onCode(text) once per distinct code.
  */
 export default function QrScanner({ onCode, paused = false, children }) {
+  const t = useT();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const lastRef = useRef({ code: null, at: 0 });
@@ -36,7 +38,8 @@ export default function QrScanner({ onCode, paused = false, children }) {
         if (!detector) jsQR = (await import("jsqr")).default;
         tick();
       } catch (err) {
-        setError(err?.name === "NotAllowedError" ? "Camera access was refused. Allow the camera for this site, or type the ticket code below." : `Camera unavailable: ${err?.message || err}`);
+        // The browser's own reason is in English, so it is not shown.
+        setError(err?.name === "NotAllowedError" ? "refused" : "unavailable");
       }
     }
 
@@ -76,7 +79,7 @@ export default function QrScanner({ onCode, paused = false, children }) {
     return () => {
       stopped = true;
       clearTimeout(raf);
-      stream?.getTracks().forEach((t) => t.stop());
+      stream?.getTracks().forEach((track) => track.stop());
     };
   }, [paused]);
 
@@ -90,10 +93,14 @@ export default function QrScanner({ onCode, paused = false, children }) {
             <div className="w-56 h-56 rounded-xl ring-4 ring-white/70" />
           </div>
         )}
-        {!ready && !error && <div className="absolute inset-0 flex items-center justify-center text-white/80 text-sm">Starting camera...</div>}
+        {!ready && !error && <div className="absolute inset-0 flex items-center justify-center text-white/80 text-sm">{t("Starting camera...")}</div>}
         {children}
       </div>
-      {error && <div className="notice-warn">{error}</div>}
+      {error && (
+        <div className="notice-warn">
+          {error === "refused" ? t("Camera access was refused. Allow the camera for this site, or type the ticket code below.") : t("Camera unavailable. Type the ticket code below.")}
+        </div>
+      )}
     </div>
   );
 }

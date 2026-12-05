@@ -11,12 +11,15 @@ import PersonPanel from "@/app/components/team/PersonPanel";
 import AddPerson from "@/app/components/team/AddPerson";
 import { merchantLabel } from "@/app/components/team/access";
 import usePage from "@/app/hooks/usePage";
+import { msg } from "@/app/lib/i18n/core";
+import { useT } from "@/app/lib/i18n/client";
 
-const TABS = [["staff", "Gate staff"], ["agent", "Agents"]];
+const TABS = [["staff", msg("Gate staff")], ["agent", msg("Agents")]];
 const TOOLS_FROM = 7; // below this many people, the list needs no search
 
 /** Gate staff for an organiser; gate staff and sales agents for the platform admin. Each works only on chosen events. */
 export default function TeamPage() {
+  const t = useT();
   const [user, setUser] = useState(null);
   const [members, setMembers] = useState(null);
   const [events, setEvents] = useState([]);
@@ -58,7 +61,7 @@ export default function TeamPage() {
   const addButton = (
     <button type="button" className="btn-primary" disabled={!members} onClick={() => { setNotice(null); setAdding(true); }}>
       <PlusIcon aria-hidden="true" className="size-4" />
-      Add team
+      {t("Add team")}
     </button>
   );
 
@@ -66,12 +69,12 @@ export default function TeamPage() {
     <main className="page py-9 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="page-title">Team</h1>
+          <h1 className="page-title">{t("Team")}</h1>
           <p className="text-sm text-ink-soft">
             {role === "agent" ? (
-              <>Agents confirm payments to their merchant codes. Manage codes and points of sale on <Link href="/admin/merchants" className="link">Merchants</Link>.</>
+              t("Agents confirm payments to their merchant codes. Manage codes and points of sale on {page}.", { page: <Link href="/admin/merchants" className="link">{t("Merchants")}</Link> })
             ) : (
-              <>Gate staff admit tickets at <Link href="/scan" className="link">/scan</Link>, only on the events you choose for them.</>
+              t("Gate staff admit tickets at {page}, only on the events you choose for them.", { page: <Link href="/scan" className="link">/scan</Link> })
             )}
           </p>
         </div>
@@ -79,10 +82,10 @@ export default function TeamPage() {
       </div>
 
       {isAdmin && (
-        <div role="tablist" aria-label="Team" className="tabs">
+        <div role="tablist" aria-label={t("Team")} className="tabs">
           {TABS.map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className="tab" onClick={() => choose(id)}>
-              {label}
+              {t(label)}
               {members && <span className="ml-2 rounded-full bg-mist px-2 py-0.5 text-xs tabular-nums text-ink-soft">{members.filter((m) => m.role === id).length}</span>}
             </button>
           ))}
@@ -90,25 +93,25 @@ export default function TeamPage() {
       )}
 
       {notice && <div role="status" className="notice-ok">{notice}</div>}
-      {error && <div role="alert" className="notice-bad">{error} <button type="button" className="link cursor-pointer" onClick={load}>Try again</button></div>}
+      {error && <div role="alert" className="notice-bad">{error} <button type="button" className="link cursor-pointer" onClick={load}>{t("Try again")}</button></div>}
       {!members && !error && <Loader />}
 
       {members && (
-        <section aria-label={TABS.find(([id]) => id === role)[1]} className="space-y-3">
+        <section aria-label={t(TABS.find(([id]) => id === role)[1])} className="space-y-3">
           {all.length >= TOOLS_FROM && (
             <div className="relative max-w-md">
               <MagnifyingGlassIcon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-              <input type="search" className="input !pl-9" aria-label="Search" autoComplete="off" placeholder={role === "agent" ? "Search name, email, point of sale or code" : "Search name or email"} value={text} onChange={(e) => setText(e.target.value)} />
+              <input type="search" className="input !pl-9" aria-label={t("Search")} autoComplete="off" placeholder={role === "agent" ? t("Search name, email, point of sale or code") : t("Search name or email")} value={text} onChange={(e) => setText(e.target.value)} />
             </div>
           )}
           {all.length === 0 ? (
             <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
-              <div className="font-semibold">{role === "agent" ? "No agents yet" : "No gate staff yet"}</div>
-              <p className="max-w-sm text-sm text-ink-soft">{role === "agent" ? "Add the people who confirm merchant code payments." : "Add the people who will work the gate."}</p>
+              <div className="font-semibold">{role === "agent" ? t("No agents yet") : t("No gate staff yet")}</div>
+              <p className="max-w-sm text-sm text-ink-soft">{role === "agent" ? t("Add the people who confirm merchant code payments.") : t("Add the people who will work the gate.")}</p>
               {addButton}
             </div>
           ) : found.length === 0 ? (
-            <div className="card p-6 text-sm text-ink-soft">No one here matches. <button type="button" className="link cursor-pointer" onClick={() => setText("")}>Show everyone</button></div>
+            <div className="card p-6 text-sm text-ink-soft">{t("No one here matches.")} <button type="button" className="link cursor-pointer" onClick={() => setText("")}>{t("Show everyone")}</button></div>
           ) : (
             <>
               <PeopleList role={role} people={page.rows} events={events} desk={desk} isAdmin={isAdmin} onOpen={(m) => { setNotice(null); setOpenId(m._id); }} />

@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
 import { MagnifyingGlassIcon, MapPinIcon, PhoneIcon } from "@heroicons/react/24/outline";
+import { msg } from "../lib/i18n/core";
+import { useT } from "../lib/i18n/client";
 
 const SEARCH_FROM = 6; // a shorter list is read at a glance
 
@@ -13,12 +15,13 @@ function spoken(phone) {
 }
 
 const STEPS = [
-  "Call or visit one of the agents below.",
-  "Say which ticket you want and how many, give your phone number and email, and pay as the agent tells you.",
-  "Your ticket arrives by SMS and email once the agent has recorded the payment.",
+  msg("Call or visit one of the agents below."),
+  msg("Say which ticket you want and how many, give your phone number and email, and pay as the agent tells you."),
+  msg("Your ticket arrives by SMS and email once the agent has recorded the payment."),
 ];
 
 function Agent({ seller }) {
+  const t = useT();
   const { name, phone, pointOfSale, merchants } = seller;
   return (
     <li className="flex flex-col gap-3 rounded-[var(--radius-control)] p-4 ring-1 ring-line sm:flex-row sm:items-center sm:justify-between">
@@ -34,13 +37,13 @@ function Agent({ seller }) {
           </p>
         )}
         <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink-soft">
-          <span>{merchants.length > 1 ? "Merchants" : "Merchant"}:</span>
+          <span>{merchants.length > 1 ? t("Merchants:") : t("Merchant:")}</span>
           {merchants.map((merchant, i) => <span key={`${merchant}-${i}`} className="chip-muted !whitespace-normal">{merchant}</span>)}
         </p>
       </div>
       {phone && (
         // The number itself is the label: it can be copied or typed into another phone.
-        <a href={`tel:${phone}`} className="btn-secondary shrink-0 tabular-nums max-sm:w-full" aria-label={`Call ${name} on ${spoken(phone)}`}>
+        <a href={`tel:${phone}`} className="btn-secondary shrink-0 tabular-nums max-sm:w-full" aria-label={t("Call {name} on {phone}", { name, phone: spoken(phone) })}>
           <PhoneIcon className="size-4" aria-hidden="true" />
           {spoken(phone)}
         </a>
@@ -51,6 +54,7 @@ function Agent({ seller }) {
 
 /** Shown while buyers cannot pay on the website: who they can buy this event's tickets from. */
 export default function WhereToBuy({ sellers }) {
+  const t = useT();
   const [text, setText] = useState("");
   const needle = text.trim().toLowerCase();
   const rows = needle
@@ -60,12 +64,12 @@ export default function WhereToBuy({ sellers }) {
   return (
     <section id="where-to-buy" aria-labelledby="where-title" className="card scroll-mt-24 space-y-4 p-5 sm:p-6">
       <div className="space-y-1">
-        <h2 id="where-title" className="section-title">Where to buy tickets</h2>
-        <p className="text-sm text-ink-soft">Online payment is not available yet. Buy your ticket from one of our agents.</p>
+        <h2 id="where-title" className="section-title">{t("Where to buy tickets")}</h2>
+        <p className="text-sm text-ink-soft">{t("Online payment is not available yet. Buy your ticket from one of our agents.")}</p>
       </div>
       {sellers.length === 0 ? (
         <div className="notice-warn">
-          No agent is listed for this event yet. Call TikEventz on <a href="tel:+25765192808" className="link whitespace-nowrap">+257 65 19 28 08</a> to ask where to buy.
+          {t("No agent is listed for this event yet. Call TikEventz on {phone} to ask where to buy.", { phone: <a href="tel:+25765192808" className="link whitespace-nowrap">+257 65 19 28 08</a> })}
         </div>
       ) : (
         <>
@@ -73,22 +77,22 @@ export default function WhereToBuy({ sellers }) {
             {STEPS.map((step, i) => (
               <li key={step} className="flex gap-3">
                 <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-semibold text-brand">{i + 1}</span>
-                <span className="min-w-0 pt-0.5">{step}</span>
+                <span className="min-w-0 pt-0.5">{t(step)}</span>
               </li>
             ))}
           </ol>
           {sellers.length >= SEARCH_FROM && (
             <div className="space-y-1.5">
-              <label htmlFor="agent-search" className="label">Find an agent near you</label>
+              <label htmlFor="agent-search" className="label">{t("Find an agent near you")}</label>
               <div className="relative">
                 <MagnifyingGlassIcon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-                <input id="agent-search" type="search" className="input !pl-9" placeholder="Area, street or name" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+                <input id="agent-search" type="search" className="input !pl-9" placeholder={t("Area, street or name")} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
               </div>
-              <p role="status" className="text-xs text-muted">{needle ? `${rows.length} of ${sellers.length} agents` : `${sellers.length} agents`}</p>
+              <p role="status" className="text-xs text-muted">{needle ? t.n(sellers.length, "{found} of {count} agent", "{found} of {count} agents", { found: rows.length }) : t.n(sellers.length, "{count} agent", "{count} agents")}</p>
             </div>
           )}
           {rows.length === 0 ? (
-            <p className="text-sm text-ink-soft">No agent matches “{text.trim()}”. Try another area or name.</p>
+            <p className="text-sm text-ink-soft">{t("No agent matches “{search}”. Try another area or name.", { search: text.trim() })}</p>
           ) : (
             <ul className="space-y-3">
               {rows.map((seller, i) => <Agent key={`${seller.name}-${seller.phone}-${i}`} seller={seller} />)}

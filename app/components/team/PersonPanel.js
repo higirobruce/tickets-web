@@ -9,6 +9,7 @@ import usePhoneInput from "@/app/hooks/usePhoneInput";
 import { validEmail } from "@/app/lib/email";
 import { DeskAccess, EventAccess, ROLES } from "./access";
 import Avatar from "./Avatar";
+import { useT } from "@/app/lib/i18n/client";
 
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -38,6 +39,7 @@ function AccountAction({ title, text, children }) {
 
 /** One person: their details, their events, an agent's point of sale and codes, and what can be done with the account. */
 export default function PersonPanel({ member, events, desk, isAdmin, onSaved, onRemoved, onClose }) {
+  const t = useT();
   const agent = member.role === "agent" && isAdmin;
   const active = member.status !== "deactivated";
   // An organiser's own staff can only work that organiser's events.
@@ -90,36 +92,36 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
   async function save(e) {
     e.preventDefault();
     setError(null);
-    if (detailsChanged && !details.firstName.trim()) return setError("Enter the first name.");
+    if (detailsChanged && !details.firstName.trim()) return setError(t("Enter the first name."));
     // The email is checked only when it was changed, so an old one never blocks other corrections.
-    if (emailChanged && !validEmail(newEmail)) return setError("Enter a valid email address.");
-    if (deskChanged && (!post.pointOfSale || !post.merchants.length)) return setError("Choose the agent's point of sale and at least one merchant code.");
+    if (emailChanged && !validEmail(newEmail)) return setError(t("Enter a valid email address."));
+    if (deskChanged && (!post.pointOfSale || !post.merchants.length)) return setError(t("Choose the agent's point of sale and at least one merchant code."));
     // The number is checked and sent only when it was changed, so an old one never blocks other corrections.
     let number;
     if (phoneChanged) {
-      if (!phone.value.trim()) return setError("Enter the agent's phone number.");
+      if (!phone.value.trim()) return setError(t("Enter the agent's phone number."));
       if (phone.problem()) return setError(phone.problem());
       const typed = phone.read();
       number = { countryCode: typed.code, phone: typed.local };
     }
-    if (emailChanged && (await confirm({ title: `Change their login to ${newEmail}?`, text: "They log in with the new email from now on. Their password stays the same.", action: "Change email", back: "Keep editing" })) === null) return;
+    if (emailChanged && (await confirm({ title: t("Change their login to {email}?", { email: newEmail }), text: t("They log in with the new email from now on. Their password stays the same."), action: t("Change email"), back: t("Keep editing") })) === null) return;
     const saved = [details.firstName.trim(), details.lastName.trim()].filter(Boolean).join(" ") || name;
     run(async () => {
       // Details first: an email that is already taken stops everything else too.
       if (detailsChanged) await api.put(`/users/staff/${member._id}/profile`, { firstName: details.firstName, lastName: details.lastName, ...(emailChanged && { email: newEmail }) });
       if (deskChanged) await api.put(`/users/staff/${member._id}/desk`, { ...post, ...(number && { phoneNumber: number }) });
       if (eventsChanged) await api.put(`/users/staff/${member._id}/events`, access);
-    }, () => onSaved(`Saved changes for ${saved}.`, true));
+    }, () => onSaved(t("Saved changes for {name}.", { name: saved }), true));
   }
 
   const setStatus = () => {
     const status = active ? "deactivated" : "active";
     run(() => api.put(`/admin/users/${member._id}/status`, { status }), async () => {
       setAsking(null);
-      await onSaved(`${name} is ${active ? "deactivated" : "active again"}.`, false);
+      await onSaved(active ? t("{name} is deactivated.", { name }) : t("{name} is active again.", { name }), false);
     });
   };
-  const remove = () => run(() => api.delete(`/users/staff/${member._id}`), () => onRemoved(`Removed ${name}.`));
+  const remove = () => run(() => api.delete(`/users/staff/${member._id}`), () => onRemoved(t("Removed {name}.", { name })));
   const leave = () => (changed ? setAsking("discard") : onClose());
 
   return (
@@ -133,73 +135,73 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
         footer={
           <>
             {error && <div role="alert" className="notice-bad w-full">{error}</div>}
-            <button type="button" className="btn-ghost" onClick={leave}>Cancel</button>
-            <button type="submit" form="person-details" className="btn-primary" disabled={busy || !changed}>{busy && !asking ? "Saving..." : "Save changes"}</button>
+            <button type="button" className="btn-ghost" onClick={leave}>{t("Cancel")}</button>
+            <button type="submit" form="person-details" className="btn-primary" disabled={busy || !changed}>{busy && !asking ? t("Saving...") : t("Save changes")}</button>
           </>
         }
       >
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="chip-muted">{ROLES[member.role].name}</span>
-          <span className={active ? "chip-ok" : "chip-bad"}>{active ? "Active" : "Deactivated"}</span>
-          {member.organiserName && <span className="text-xs text-muted">Works for {member.organiserName}</span>}
+          <span className="chip-muted">{t(ROLES[member.role].name)}</span>
+          <span className={active ? "chip-ok" : "chip-bad"}>{active ? t("Active") : t("Deactivated")}</span>
+          {member.organiserName && <span className="text-xs text-muted">{t("Works for {name}", { name: member.organiserName })}</span>}
         </div>
         <div className="space-y-6 pt-1">
-          <Section title="Details">
+          <Section title={t("Details")}>
             <form id="person-details" onSubmit={save} noValidate className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="person-first" className="label">First name</label>
+                  <label htmlFor="person-first" className="label">{t("First name")}</label>
                   <input id="person-first" className="input" value={details.firstName} onChange={set("firstName")} maxLength={100} autoComplete="off" />
                 </div>
                 <div>
-                  <label htmlFor="person-last" className="label">Last name</label>
+                  <label htmlFor="person-last" className="label">{t("Last name")}</label>
                   <input id="person-last" className="input" value={details.lastName} onChange={set("lastName")} maxLength={100} autoComplete="off" />
                 </div>
               </div>
               <div>
-                <label htmlFor="person-email" className="label">Email (their username)</label>
+                <label htmlFor="person-email" className="label">{t("Email (their username)")}</label>
                 <input id="person-email" type="email" className="input" value={details.email} onChange={set("email")} autoComplete="off" />
-                {emailChanged && <p role="status" className="notice-warn mt-2">They will log in with the new email from now on. Their password stays the same.</p>}
+                {emailChanged && <p role="status" className="notice-warn mt-2">{t("They will log in with the new email from now on. Their password stays the same.")}</p>}
               </div>
               {agent && (
                 <div>
-                  <label htmlFor="agent-phone" className="label">Phone number</label>
+                  <label htmlFor="agent-phone" className="label">{t("Phone number")}</label>
                   <PhoneField id="agent-phone" phone={phone} />
-                  <p className="mt-1 text-xs text-muted">Buyers see it and call it, so use their work number.</p>
-                  {!hadPhone && <p className="notice-warn mt-2">Without a number, buyers only see this agent's point of sale.</p>}
+                  <p className="mt-1 text-xs text-muted">{t("Buyers see it and call it, so use their work number.")}</p>
+                  {!hadPhone && <p className="notice-warn mt-2">{t("Without a number, buyers only see this agent's point of sale.")}</p>}
                 </div>
               )}
             </form>
           </Section>
           {agent && (
-            <Section title="Point of sale and codes" hint="They see payments to these codes only.">
+            <Section title={t("Point of sale and codes")} hint={t("They see payments to these codes only.")}>
               <DeskAccess desk={desk} value={post} onChange={setPost} />
             </Section>
           )}
-          <Section title="Events they work on" hint={`Without an event they ${ROLES[member.role].cannot}.`}>
+          <Section title={t("Events they work on")} hint={t(ROLES[member.role].without)}>
             <EventAccess events={open} had={had} value={access} onChange={setAccess} scope={scope} />
           </Section>
-          <Section title="Account">
+          <Section title={t("Account")}>
             {isAdmin && (
-              <AccountAction title={active ? "Deactivate" : "Activate"} text={active ? "Signs them out and stops them logging in." : "Lets them log in again."}>
-                <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => setAsking("status")}>{active ? "Deactivate" : "Activate"}</button>
+              <AccountAction title={active ? t("Deactivate") : t("Activate")} text={active ? t("Signs them out and stops them logging in.") : t("Lets them log in again.")}>
+                <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => setAsking("status")}>{active ? t("Deactivate") : t("Activate")}</button>
               </AccountAction>
             )}
-            <AccountAction title="Remove" text="Deletes the account for good.">
-              <button type="button" className="btn-ghost btn-sm !text-bad !ring-bad/40 hover:!bg-bad-soft" disabled={busy} onClick={() => setAsking("remove")}>Remove</button>
+            <AccountAction title={t("Remove")} text={t("Deletes the account for good.")}>
+              <button type="button" className="btn-ghost btn-sm !text-bad !ring-bad/40 hover:!bg-bad-soft" disabled={busy} onClick={() => setAsking("remove")}>{t("Remove")}</button>
             </AccountAction>
           </Section>
         </div>
       </Modal>
       {confirming}
       {asking === "remove" && (
-        <Confirm title={`Remove ${name}?`} text={`${member.email} will no longer be able to log in. This cannot be undone.`} action="Remove account" danger busy={busy} onConfirm={remove} onClose={() => setAsking(null)} />
+        <Confirm title={t("Remove {name}?", { name })} text={t("{email} will no longer be able to log in. This cannot be undone.", { email: member.email })} action={t("Remove account")} danger busy={busy} onConfirm={remove} onClose={() => setAsking(null)} />
       )}
       {asking === "status" && (
-        <Confirm title={`${active ? "Deactivate" : "Activate"} ${name}?`} text={active ? "They are signed out and cannot log in until activated again." : "They will be able to log in."} action={active ? "Deactivate account" : "Activate account"} danger={active} busy={busy} onConfirm={setStatus} onClose={() => setAsking(null)} />
+        <Confirm title={active ? t("Deactivate {name}?", { name }) : t("Activate {name}?", { name })} text={active ? t("They are signed out and cannot log in until activated again.") : t("They will be able to log in.")} action={active ? t("Deactivate account") : t("Activate account")} danger={active} busy={busy} onConfirm={setStatus} onClose={() => setAsking(null)} />
       )}
       {asking === "discard" && (
-        <Confirm title="Discard your changes?" text={`The changes to ${name} have not been saved.`} action="Discard" danger onConfirm={onClose} onClose={() => setAsking(null)} />
+        <Confirm title={t("Discard your changes?")} text={t("The changes to {name} have not been saved.", { name })} action={t("Discard")} danger onConfirm={onClose} onClose={() => setAsking(null)} />
       )}
     </>
   );

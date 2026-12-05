@@ -1,3 +1,5 @@
+import { msg } from "./i18n/core";
+
 /** TikEventz serves Burundi: numbers typed into the app are Burundian unless a payment method says otherwise. */
 export const COUNTRY_CODE = "257";
 
@@ -16,22 +18,23 @@ export function localNumber(input, countryCode = COUNTRY_CODE) {
 /** A Burundian mobile number: 8 digits starting with 6 or 7. */
 export const isMobile = (local) => /^[67]\d{7}$/.test(local);
 
-export const MOBILE_HINT = "Enter the 8-digit phone number after +257, starting with 6 or 7.";
+export const MOBILE_HINT = msg("Enter the 8-digit phone number after +257, starting with 6 or 7.");
 
 /**
  * Countries the organiser can send an SMS to by hand. `mobile` is the part after the country code; a country
  * the server routes but is not listed here accepts any 6 to 12 digits.
  */
 export const COUNTRIES = {
-  "257": { name: "Burundi", iso: "BI", mobile: /^[67]\d{7}$/, hint: "8 digits starting with 6 or 7", example: "79xxxxxx" },
-  "250": { name: "Rwanda", iso: "RW", mobile: /^7\d{8}$/, hint: "9 digits starting with 7", example: "78xxxxxxx" },
+  "257": { name: "Burundi", iso: "BI", mobile: /^[67]\d{7}$/, hint: msg("8 digits starting with 6 or 7"), example: "79xxxxxx" },
+  "250": { name: "Rwanda", iso: "RW", mobile: /^7\d{8}$/, hint: msg("9 digits starting with 7"), example: "78xxxxxxx" },
 };
 
 export const countryName = (code) => COUNTRIES[code]?.name ?? `+${code}`;
 /** Short label for the selector, where a full name would not fit. */
 export const countryIso = (code) => COUNTRIES[code]?.iso ?? "";
-export const countryHint = (code) => COUNTRIES[code]?.hint ?? "6 to 12 digits";
-export const countryExample = (code) => COUNTRIES[code]?.example ?? "number";
+/** The hint and the example are given in English, for the caller to translate. */
+export const countryHint = (code) => COUNTRIES[code]?.hint ?? msg("6 to 12 digits");
+export const countryExample = (code) => COUNTRIES[code]?.example ?? msg("number");
 export const isMobileIn = (code, local) => (COUNTRIES[code]?.mobile ?? /^\d{6,12}$/).test(local);
 
 /** The country a full number (digits, with its country code) belongs to, among the ones offered. */

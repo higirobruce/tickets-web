@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { API_URL } from "../lib/api";
 import { readError } from "../lib/session";
+import { chosenLanguage } from "../lib/i18n/language";
+import { translator } from "../lib/i18n/core";
 
 // One request per page load, shared by every component that asks.
 let cache = null;
@@ -10,7 +12,7 @@ function loadProviders() {
   if (!cache) {
     cache = fetch(`${API_URL}/payments/providers`)
       .then(async (res) => {
-        if (!res.ok) throw Error(await readError(res, "Could not load payment methods"));
+        if (!res.ok) throw Error(await readError(res, translator(chosenLanguage())("Could not load payment methods")));
         return res.json();
       })
       .catch((err) => {

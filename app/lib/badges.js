@@ -1,4 +1,5 @@
-import { eventTime } from "./format";
+import { msg } from "./i18n/core";
+
 
 /** The text of a QR or a typed code that names a staff badge: its link, its 12-character code, or its staff ID. */
 export function looksLikeBadge(text) {
@@ -9,17 +10,37 @@ export function looksLikeBadge(text) {
   return /^[0-9A-Za-z]{12}$/.test(bare) && /[A-Za-z]/.test(bare);
 }
 
+/** The roles and zones the server sets up by itself; anything an organiser typed is shown as typed. */
+export const BADGE_ROLE_NAMES = [msg("Security"), msg("Media"), msg("Protocol"), msg("Promoters"), msg("Agents"), msg("Gate scanners")];
+const DEFAULT_ZONES = [msg("All areas"), msg("Stage front"), msg("Press area"), msg("VIP"), msg("Backstage"), msg("Public areas"), msg("Ticket desks"), msg("Entry gates")];
+
+/** The server writes "In-house" for a person with no organisation. */
+export const IN_HOUSE = msg("In-house");
+export const orgName = (organisation, t) => (organisation === IN_HOUSE ? t(IN_HOUSE) : organisation);
+
+export const zonesShown = (zones, t) => (zones || []).map((zone) => (DEFAULT_ZONES.includes(zone) ? t(zone) : zone)).join(", ");
+
+/** Zones as typed, with a translated default name put back to the one the server keeps. */
+export const zonesFromTyped = (text, t) =>
+  String(text)
+    .split(",")
+    .map((zone) => zone.trim())
+    .filter(Boolean)
+    .map((zone) => DEFAULT_ZONES.find((known) => t(known).toLowerCase() === zone.toLowerCase()) || zone);
+
 /** "Wed 2 Dec" for a badge. */
-export const badgeDay = (date) => eventTime(date).format("ddd D MMM");
+export const badgeDay = (date, t) => t.date(date, "ddd D MMM");
 
 /** The CSV a person can fill in and send back. A BOM first, so Excel reads the accents. */
-export const TEMPLATE_CSV = "﻿full name,role,organisation\nAline Uwase,Security,\nEric Ndayisenga,Media,Radio Isanganiro\nMarie Claire Niyonkuru,Protocol,Ministry of Culture\n";
+export const templateCsv = (t) =>
+  // Example people, in a file whose headings and roles are translated. i18n-ignore
+  `﻿${[t("full name"), t("role"), t("organisation")].join(",")}\nAline Uwase,${t("Security")},\nEric Ndayisenga,${t("Media")},Radio Isanganiro\nMarie Claire Niyonkuru,${t("Protocol")},${t("Ministry of Culture")}\n`;
 
 /** Rows that went wrong, to fix and send again: the line, what was in it, and what was wrong. */
-export function errorCsv(rows) {
+export function errorCsv(rows, t) {
   const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lines = rows.filter((r) => r.error).map((r) => [r.line, r.fullName, r.roleLabel || r.roleText || "", r.organisation, r.error].map(cell).join(","));
-  return `﻿${["line", "full name", "role", "organisation", "problem"].join(",")}\n${lines.join("\n")}\n`;
+  const lines = rows.filter((r) => r.error).map((r) => [r.line, r.fullName, r.roleLabel ? t(r.roleLabel) : r.roleText || "", orgName(r.organisation, t), r.error].map(cell).join(","));
+  return `﻿${[t("line"), t("full name"), t("role"), t("organisation"), t("problem")].join(",")}\n${lines.join("\n")}\n`;
 }
 
 /** Saves text or a blob as a file the browser downloads. */

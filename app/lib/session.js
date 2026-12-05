@@ -1,5 +1,8 @@
 "use client";
 
+import { chosenLanguage, languageHeader } from "./i18n/language";
+import { translator } from "./i18n/core";
+
 const KEY = "session";
 
 /** The logged-in staff session: { token, user }. Lives in localStorage only. */
@@ -70,6 +73,7 @@ export function authHeaders() {
   const session = getSession();
   return {
     "Content-Type": "application/json",
+    ...languageHeader(),
     ...(session?.token ? { Authorization: `Bearer ${session.token}` } : {}),
   };
 }
@@ -91,11 +95,14 @@ export async function apiJson(input, init = {}) {
   return res.json();
 }
 
-export async function readError(res, fallback = "Something went wrong") {
+/** The API's message, which it words in the language asked for; `fallback` is already translated. */
+export async function readError(res, fallback) {
+  const t = translator(chosenLanguage());
   try {
     const body = await res.json();
-    return body?.errorMessage || fallback;
+    return body?.errorMessage || fallback || t("Something went wrong");
   } catch {
-    return res.statusText || fallback;
+    // The status line is always English.
+    return (t.lang === "en" && res.statusText) || fallback || t("Something went wrong");
   }
 }

@@ -14,6 +14,8 @@ import { validEmail } from "../lib/email";
 import useTicketPhone from "../hooks/useTicketPhone";
 import { ticketPath, ticketRef } from "../lib/tickets";
 import { localNumber } from "../lib/phone";
+import { msg } from "../lib/i18n/core";
+import { useT } from "../lib/i18n/client";
 
 const LOGOS = {
   momo: { src: "/images/mtn-2.png", width: 37, height: 24 },
@@ -22,6 +24,7 @@ const LOGOS = {
 const PLACEHOLDERS = { momo: "78xxxxxxx", lumicash: "6xxxxxxx", mock: "79xxxxxx" };
 const LOOKUP_DELAY_MS = 600;
 const NO_LOOKUP = { checking: false, ok: false, name: null, reason: null, digits: null };
+const OUTCOMES = { FAILED: msg("Payment failed"), EXPIRED: msg("Payment expired"), REJECTED: msg("Payment rejected") };
 
 /** The payment methods that can take this currency, and the one chosen. A single method needs no choosing. */
 function pickProvider(providers, currency, providerId) {
@@ -36,15 +39,16 @@ function ProviderLogo({ id }) {
 
 /** What the event sells and for how much, with nothing to choose: for when it is bought from agents. */
 function PriceList({ packages }) {
+  const t = useT();
   return (
-    <ul className="divide-y divide-hair rounded-[var(--radius-control)] ring-1 ring-line" aria-label="Ticket prices">
+    <ul className="divide-y divide-hair rounded-[var(--radius-control)] ring-1 ring-line" aria-label={t("Ticket prices")}>
       {packages.map((pkg) => (
         <li key={pkg._id || pkg.title} className="flex items-center justify-between gap-3 px-4 py-3">
           <span className="min-w-0 font-medium break-words">{pkg.title}</span>
           <span className="flex items-center gap-2">
-            {pkg.soldOut && <span className="chip-muted">Sold out</span>}
-            {!pkg.soldOut && pkg.remaining > 0 && pkg.remaining <= 10 && <span className="chip-warn">{pkg.remaining} left</span>}
-            <span className="font-display font-semibold tabular-nums whitespace-nowrap">{pkg.price?.toLocaleString()} {pkg.currency || "BIF"}</span>
+            {pkg.soldOut && <span className="chip-muted">{t("Sold out")}</span>}
+            {!pkg.soldOut && pkg.remaining > 0 && pkg.remaining <= 10 && <span className="chip-warn">{t.n(pkg.remaining, "{count} left", "{count} left")}</span>}
+            <span className="font-display font-semibold tabular-nums whitespace-nowrap">{t.num(pkg.price)} {pkg.currency || "BIF"}</span>
           </span>
         </li>
       ))}
@@ -54,11 +58,12 @@ function PriceList({ packages }) {
 
 /** Why nothing is on sale, when nothing is. */
 function SaleNotice({ state, online }) {
-  if (state === "past") return <div className="notice-warn">This event has ended. Tickets are no longer on sale.</div>;
-  if (state === "cancelled") return <div className="notice-bad">This event has been cancelled. Tickets are not on sale.</div>;
-  if (state === "sold-out") return <div className="notice-warn">All tickets for this event are sold out.</div>;
-  if (state === "no-tickets") return <p className="text-sm text-ink-soft">{online ? "Tickets for this event are not sold online." : "No tickets are on sale for this event."}</p>;
-  if (state === "postponed") return <div className="notice-warn">This event has been postponed. Tickets are not on sale until a new date is set.</div>;
+  const t = useT();
+  if (state === "past") return <div className="notice-warn">{t("This event has ended. Tickets are no longer on sale.")}</div>;
+  if (state === "cancelled") return <div className="notice-bad">{t("This event has been cancelled. Tickets are not on sale.")}</div>;
+  if (state === "sold-out") return <div className="notice-warn">{t("All tickets for this event are sold out.")}</div>;
+  if (state === "no-tickets") return <p className="text-sm text-ink-soft">{online ? t("Tickets for this event are not sold online.") : t("No tickets are on sale for this event.")}</p>;
+  if (state === "postponed") return <div className="notice-warn">{t("This event has been postponed. Tickets are not on sale until a new date is set.")}</div>;
   return null;
 }
 
@@ -69,6 +74,7 @@ function SaleNotice({ state, online }) {
  * before it was switched off is still followed to its end.
  */
 export default function PurchasePanel({ event, online = true }) {
+  const t = useT();
   const packages = event.packages || [];
   const state = saleState(event);
   const closed = state === "past" || state === "cancelled" || state === "postponed"; // the backend refuses these
@@ -100,7 +106,7 @@ export default function PurchasePanel({ event, online = true }) {
   // The payment still waiting for a final status, and the provider it went through (for its copy).
   const pending = payment.pendingRef;
   const payProvider = (pending && providers.find((p) => p.id === pending.providerId)) || provider;
-  const payLabel = payProvider?.label || "the provider";
+  const payLabel = payProvider?.label ? t(payProvider.label) : t("the provider");
   // Lumicash answers synchronously, and a failed start may already have moved money:
   // either way there is nothing to approve on the phone, only an outcome to confirm.
   const synchronous = (pending?.providerId || provider?.id) === "lumicash" || payment.uncertain;
@@ -136,14 +142,14 @@ export default function PurchasePanel({ event, online = true }) {
     setLookup(NO_LOOKUP);
     if (!needsLookup || !digits || !phoneValid) return;
     let live = true;
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       setLookup({ ...NO_LOOKUP, checking: true });
       const result = await payment.lookup(digits);
       if (live) setLookup({ checking: false, ok: Boolean(result.ok), name: result.name || null, reason: result.reason || null, digits });
     }, LOOKUP_DELAY_MS);
     return () => {
       live = false;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
     // payment.lookup is a fresh function each render; the inputs below are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,12 +185,12 @@ export default function PurchasePanel({ event, online = true }) {
     e.preventDefault();
     setFormError(null);
     if (!phoneValid) {
-      setFormError(phoneRule.hint);
+      setFormError(t(phoneRule.hint));
       return;
     }
     if (needsLookup && !holderConfirmed) return;
     if (email.trim() && !validEmail(email)) {
-      setFormError("That email address does not look right.");
+      setFormError(t("That email address does not look right."));
       return;
     }
     const elsewhere = ticketPhone.problem();
@@ -196,22 +202,22 @@ export default function PurchasePanel({ event, online = true }) {
   }
 
   const total = selected ? selected.price * quantity : 0;
-  const price = `${total.toLocaleString()} ${currency}`;
+  const price = `${t.num(total)} ${currency}`;
   const finished = payment.status && payment.status !== "pending";
   const logo = provider && LOGOS[provider.id];
   // A payment already under way, or finished, belongs to the second step whatever was on screen.
   const paying = Boolean(selected) && (step === "pay" && !closed || Boolean(pending) || Boolean(payment.status) || payment.busy || payment.unknownOutcome);
   const noMethod = online && selected && !providersLoading && options.length === 0 && (
     providersError
-      ? <div className="notice-bad">Online payment is temporarily unavailable. Please try again later.</div>
-      : <div className="notice-warn">Online payment is not available for tickets priced in {currency}.</div>
+      ? <div className="notice-bad">{t("Online payment is temporarily unavailable. Please try again later.")}</div>
+      : <div className="notice-warn">{t("Online payment is not available for tickets priced in {currency}.", { currency })}</div>
   );
   const seats = selected ? Math.max(1, Math.min(MAX_TICKETS, typeof selected.remaining === "number" ? selected.remaining : MAX_TICKETS)) : 1;
 
   if (submission) {
     return (
       <div ref={card} className="card scroll-mt-24 p-5 space-y-5">
-        <h2 className="font-display font-medium text-lg">Tickets</h2>
+        <h2 className="font-display font-medium text-lg">{t("Tickets")}</h2>
         <MerchantStatus event={event} submission={submission} onClose={() => { setSubmission(null); setStep("pick"); }} />
       </div>
     );
@@ -220,16 +226,16 @@ export default function PurchasePanel({ event, online = true }) {
   if (!online && !pending && !payment.status && !payment.busy && !payment.unknownOutcome) {
     return (
       <div ref={card} className="card scroll-mt-24 p-5 space-y-4">
-        <h2 className="font-display font-medium text-lg">Tickets</h2>
+        <h2 className="font-display font-medium text-lg">{t("Tickets")}</h2>
         <SaleNotice state={state} online={false} />
         {packages.length > 0 && <PriceList packages={packages} />}
         {state === "on-sale" && (
           <>
             <div className="notice-warn">
-              <span className="block font-semibold">Online payment is not available yet</span>
-              Buy your ticket from one of our agents.
+              <span className="block font-semibold">{t("Online payment is not available yet")}</span>
+              {t("Buy your ticket from one of our agents.")}
             </div>
-            <a href="#where-to-buy" className="btn-primary btn-lg w-full">See where to buy</a>
+            <a href="#where-to-buy" className="btn-primary btn-lg w-full">{t("See where to buy")}</a>
           </>
         )}
       </div>
@@ -239,7 +245,7 @@ export default function PurchasePanel({ event, online = true }) {
   return (
     <div ref={card} className="card scroll-mt-24 p-5 space-y-5">
       <div className="space-y-3">
-        <h2 className="font-display font-medium text-lg">Tickets</h2>
+        <h2 className="font-display font-medium text-lg">{t("Tickets")}</h2>
         <SaleNotice state={state} online={online} />
         {paying ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] bg-brand-soft px-4 py-3">
@@ -247,12 +253,12 @@ export default function PurchasePanel({ event, online = true }) {
               <div className="font-medium break-words">{quantity} × {selected.title}</div>
               <div className="font-display font-semibold text-lg tabular-nums">{price}</div>
             </div>
-            {!locked && !payment.status && <button type="button" className="btn-ghost btn-sm" onClick={changeTicket}>Change</button>}
+            {!locked && !payment.status && <button type="button" className="btn-ghost btn-sm" onClick={changeTicket}>{t("Change")}</button>}
           </div>
         ) : (
           <>
-            {!selected && buyable.length > 1 && <p className="text-sm text-ink-soft">Choose a ticket to continue.</p>}
-            <div className="grid gap-2" role="radiogroup" aria-label="Ticket package">
+            {!selected && buyable.length > 1 && <p className="text-sm text-ink-soft">{t("Choose a ticket to continue.")}</p>}
+            <div className="grid gap-2" role="radiogroup" aria-label={t("Ticket package")}>
               {packages.map((pkg) => {
                 const active = selected?._id === pkg._id || (selected && !pkg._id && selected.title === pkg.title);
                 const disabled = closed || pkg.soldOut || locked;
@@ -276,10 +282,10 @@ export default function PurchasePanel({ event, online = true }) {
                       {pkg.title}
                     </span>
                     <span className="flex items-center gap-2">
-                      {pkg.soldOut && <span className="chip-muted">Sold out</span>}
-                      {!pkg.soldOut && fewLeft && <span className="chip-warn">{pkg.remaining} left</span>}
+                      {pkg.soldOut && <span className="chip-muted">{t("Sold out")}</span>}
+                      {!pkg.soldOut && fewLeft && <span className="chip-warn">{t.n(pkg.remaining, "{count} left", "{count} left")}</span>}
                       <span className="font-display font-semibold tabular-nums whitespace-nowrap">
-                        {pkg.price?.toLocaleString()} {pkg.currency || "BIF"}
+                        {t.num(pkg.price)} {pkg.currency || "BIF"}
                       </span>
                     </span>
                   </button>
@@ -296,7 +302,7 @@ export default function PurchasePanel({ event, online = true }) {
             <>
               <div className="flex items-end justify-between gap-3">
                 <div>
-                  <label htmlFor="qty" className="label">Tickets</label>
+                  <label htmlFor="qty" className="label">{t("Tickets")}</label>
                   <select id="qty" className="input w-20" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))}>
                     {Array.from({ length: seats }, (_, i) => i + 1).map((n) => (
                       <option key={n} value={n}>{n}</option>
@@ -304,12 +310,12 @@ export default function PurchasePanel({ event, online = true }) {
                   </select>
                 </div>
                 <div className="text-right">
-                  <div className="text-sm text-ink-soft">Total</div>
+                  <div className="text-sm text-ink-soft">{t("Total")}</div>
                   <div className="font-display font-semibold text-lg tabular-nums">{price}</div>
                 </div>
               </div>
               <button type="button" className="btn-primary btn-lg w-full" disabled={providersLoading} onClick={() => setStep("pay")}>
-                Pay {price}
+                {t("Pay {price}", { price })}
               </button>
             </>
           )}
@@ -322,7 +328,7 @@ export default function PurchasePanel({ event, online = true }) {
       {paying && !finished && !providersLoading && options.length > 0 && (
         <div className="space-y-4">
           <div className="space-y-2">
-            <div id="method-label" className="label">Choose how to pay</div>
+            <div id="method-label" className="label">{t("Choose how to pay")}</div>
             <div className="grid gap-2" role="radiogroup" aria-labelledby="method-label">
               {options.map((p) => {
                 const active = p.id === provider?.id;
@@ -341,8 +347,8 @@ export default function PurchasePanel({ event, online = true }) {
                     <span aria-hidden="true" className={`size-4.5 shrink-0 rounded-full bg-surface ${active ? "border-[5px] border-brand" : "border-2 border-ink-soft/40"}`} />
                     {LOGOS[p.id] && <ProviderLogo id={p.id} />}
                     <span className="min-w-0">
-                      <span className="block text-sm font-medium leading-tight">{p.label}</span>
-                      {p.note && <span className="block text-xs text-ink-soft">{p.note}</span>}
+                      <span className="block text-sm font-medium leading-tight">{t(p.label)}</span>
+                      {p.note && <span className="block text-xs text-ink-soft">{t(p.note)}</span>}
                     </span>
                   </button>
                 );
@@ -357,7 +363,7 @@ export default function PurchasePanel({ event, online = true }) {
           {provider && !provider.instructions && (
             <form onSubmit={submit} className="space-y-4" aria-busy={locked}>
               <div>
-                <label htmlFor="tel" className="label">Enter a telephone number for payment</label>
+                <label htmlFor="tel" className="label">{t("Enter a telephone number for payment")}</label>
                 <div className="relative">
                   {phoneRule && (
                     <span className="absolute inset-y-0 left-3 flex items-center text-sm text-ink-soft">+{phoneRule.countryCode}</span>
@@ -377,22 +383,21 @@ export default function PurchasePanel({ event, online = true }) {
               <TicketPhoneField ticketPhone={ticketPhone} rule={phoneRule} payerDigits={digits} quantity={quantity} disabled={locked} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="buyerName" className="label">Name (optional)</label>
+                  <label htmlFor="buyerName" className="label">{t("Name (optional)")}</label>
                   <input id="buyerName" className="input" value={name} onChange={(e) => setName(e.target.value)} disabled={locked} autoComplete="name" />
                 </div>
                 <EmailField id="buyerEmail" value={email} onChange={setEmail} disabled={locked} />
               </div>
-              {needsLookup && lookup.checking && <p className="text-sm text-ink-soft">Checking the wallet holder…</p>}
-              {needsLookup && holderConfirmed && lookup.name && <p className="text-sm">Wallet holder: <span className="font-semibold">{lookup.name}</span></p>}
-              {needsLookup && holderConfirmed && !lookup.name && <p className="text-sm">Wallet found</p>}
+              {needsLookup && lookup.checking && <p className="text-sm text-ink-soft">{t("Checking the wallet holder…")}</p>}
+              {needsLookup && holderConfirmed && lookup.name && <p className="text-sm">{t("Wallet holder: {name}", { name: <span className="font-semibold">{lookup.name}</span> })}</p>}
+              {needsLookup && holderConfirmed && !lookup.name && <p className="text-sm">{t("Wallet found")}</p>}
               {needsLookup && !lookup.checking && !lookup.ok && lookup.reason && <div className="notice-bad">{lookup.reason}</div>}
               {formError && <div role="alert" className="notice-bad">{formError}</div>}
               {payment.error && <div role="alert" className="notice-bad">{payment.error}</div>}
               {!locked && (
                 <button type="submit" className="btn-primary btn-lg w-full !whitespace-normal" disabled={needsLookup && !holderConfirmed}>
                   {logo && <ProviderLogo id={provider.id} />}
-                  Pay {price}
-                  {needsLookup && phoneRule && ` from +${phoneRule.countryCode} ${digits}`}
+                  {needsLookup && phoneRule ? t("Pay {price} from {number}", { price, number: `+${phoneRule.countryCode} ${digits}` }) : t("Pay {price}", { price })}
                 </button>
               )}
             </form>
@@ -405,8 +410,8 @@ export default function PurchasePanel({ event, online = true }) {
           <Loader />
           <p className="text-sm text-center text-ink-soft">
             {synchronous
-              ? `Checking the payment with ${payLabel}. Keep this page open.`
-              : `Approve the payment on your phone. Keep this page open; we check with ${payLabel} every few seconds.`}
+              ? t("Checking the payment with {provider}. Keep this page open.", { provider: payLabel })
+              : t("Approve the payment on your phone. Keep this page open; we check with {provider} every few seconds.", { provider: payLabel })}
           </p>
         </div>
       )}
@@ -415,22 +420,22 @@ export default function PurchasePanel({ event, online = true }) {
         <div className="space-y-2">
           <div className="notice-warn">
             {payment.unknownOutcome
-              ? "We could not reach the server to confirm your payment. If your phone or wallet shows a debit, do not pay again."
+              ? t("We could not reach the server to confirm your payment. If your phone or wallet shows a debit, do not pay again.")
               : synchronous
-                ? `We could not confirm this payment with ${payLabel}. Reference ${shortRef}. If your wallet was debited, do not pay again: check again, or keep the reference for support.`
-                : `No confirmation from ${payLabel} yet. If you approved the payment on your phone, check again. Your ticket will also arrive by SMS.`}
+                ? t("We could not confirm this payment with {provider}. Reference {reference}. If your wallet was debited, do not pay again: check again, or keep the reference for support.", { provider: payLabel, reference: shortRef })
+                : t("No confirmation from {provider} yet. If you approved the payment on your phone, check again. Your ticket will also arrive by SMS.", { provider: payLabel })}
           </div>
           {payment.refId && (
-            <button type="button" onClick={payment.checkAgain} className="btn-ghost w-full">Check again</button>
+            <button type="button" onClick={payment.checkAgain} className="btn-ghost w-full">{t("Check again")}</button>
           )}
           <div className="text-center text-sm">
             <button type="button" onClick={payment.startOver} className="underline text-ink-soft hover:text-ink cursor-pointer">
-              Start a new payment
+              {t("Start a new payment")}
             </button>
             <p className="text-xs text-ink-soft">
               {synchronous || payment.unknownOutcome
-                ? "Only if your wallet was not debited. Paying again would charge you twice."
-                : "Only if you did not approve the first request. Approving both would charge you twice."}
+                ? t("Only if your wallet was not debited. Paying again would charge you twice.")
+                : t("Only if you did not approve the first request. Approving both would charge you twice.")}
             </p>
           </div>
         </div>
@@ -439,37 +444,43 @@ export default function PurchasePanel({ event, online = true }) {
       {payment.status === "SUCCESSFUL" && (
         <div className="rounded-[var(--radius-control)] bg-ok-soft text-ok p-4 space-y-3">
           <div className="flex items-center gap-2 font-semibold">
-            <CheckBadgeIcon className="w-6 h-6" /> Payment received
+            <CheckBadgeIcon className="w-6 h-6" /> {t("Payment received")}
           </div>
           <p className="text-sm">
-            Thank you. {payment.tickets.length > 1
-              ? `Your ${payment.tickets.length} tickets are on their way by SMS, one message for each, so each can be forwarded.`
-              : "Your ticket is on its way by SMS."}
-            {payment.sentTo ? ` Sent to ${payment.sentTo}.` : ""}
-            {payment.emailedTo ? ` ${payment.tickets.length > 1 ? "Each is also on its way" : "A copy is also on its way"} to ${payment.emailedTo}. Check your spam folder if you do not see it.` : ""} You can also open {payment.tickets.length > 1 ? "them" : "it"} here and save the QR code to your phone.
+            {[
+              t("Thank you."),
+              payment.tickets.length > 1
+                ? t("Your {count} tickets are on their way by SMS, one message for each, so each can be forwarded.", { count: payment.tickets.length })
+                : t("Your ticket is on its way by SMS."),
+              payment.sentTo && t("Sent to {to}.", { to: payment.sentTo }),
+              payment.emailedTo && (payment.tickets.length > 1
+                ? t("Each is also on its way to {to}. Check your spam folder if you do not see it.", { to: payment.emailedTo })
+                : t("A copy is also on its way to {to}. Check your spam folder if you do not see it.", { to: payment.emailedTo })),
+              payment.tickets.length > 1 ? t("You can also open them here and save the QR code to your phone.") : t("You can also open it here and save the QR code to your phone."),
+            ].filter(Boolean).join(" ")}
           </p>
-          {payment.testMode && <div className="text-xs">Test mode: no money was taken for this ticket.</div>}
+          {payment.testMode && <div className="text-xs">{t("Test mode: no money was taken for this ticket.")}</div>}
           {payment.tickets.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              {payment.tickets.map((t) => (
-                <Link key={t._id} href={`${ticketPath(t)}?showOnly=1`} className="btn-secondary btn-sm">
-                  Ticket {ticketRef(t)}
+              {payment.tickets.map((ticket) => (
+                <Link key={ticket._id} href={`${ticketPath(ticket)}?showOnly=1`} className="btn-secondary btn-sm">
+                  {t("Ticket {reference}", { reference: ticketRef(ticket) })}
                 </Link>
               ))}
             </div>
           )}
-          {!closed && <button type="button" onClick={() => { payment.startOver(); setStep("pick"); setProviderId(null); }} className="btn-ghost btn-sm">Buy another ticket</button>}
+          {!closed && <button type="button" onClick={() => { payment.startOver(); setStep("pick"); setProviderId(null); }} className="btn-ghost btn-sm">{t("Buy another ticket")}</button>}
         </div>
       )}
 
       {finished && payment.status !== "SUCCESSFUL" && (
         <div className="rounded-[var(--radius-control)] bg-bad-soft text-bad p-4 space-y-2">
           <div className="flex items-center gap-2 font-semibold">
-            <ExclamationTriangleIcon className="w-6 h-6" /> Payment {String(payment.status).toLowerCase()}
+            <ExclamationTriangleIcon className="w-6 h-6" /> {OUTCOMES[payment.status] ? t(OUTCOMES[payment.status]) : t("Payment not completed")}
           </div>
-          <p className="text-sm">The payment did not go through. No ticket was issued; you can try again.</p>
-          {payment.reason && <div className="text-xs">Reason: {String(payment.reason)}</div>}
-          <button type="button" onClick={payment.startOver} className="btn-ghost btn-sm">Try again</button>
+          <p className="text-sm">{t("The payment did not go through. No ticket was issued; you can try again.")}</p>
+          {payment.reason && <div className="text-xs">{t("Reason: {reason}", { reason: t(String(payment.reason)) })}</div>}
+          <button type="button" onClick={payment.startOver} className="btn-ghost btn-sm">{t("Try again")}</button>
         </div>
       )}
     </div>

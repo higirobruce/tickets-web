@@ -13,16 +13,21 @@ import useListControls, { PAGE_SIZES } from "@/app/hooks/useListControls";
 import useServerList from "@/app/hooks/useServerList";
 import Message from "@/app/components/Message";
 import { eventTime, fromDateInput } from "@/app/lib/format";
+import { msg } from "@/app/lib/i18n/core";
+import { useT } from "@/app/lib/i18n/client";
 
 const STATUS = {
-  SUCCESSFUL: { label: "Paid", chip: "chip-ok" },
-  PENDING: { label: "Pending", chip: "chip-warn" },
-  FAILED: { label: "Failed", chip: "chip-bad" },
-  EXPIRED: { label: "Expired", chip: "chip-muted" },
-  ISSUING: { label: "Issuing", chip: "chip-warn" },
+  SUCCESSFUL: { label: msg("Paid"), chip: "chip-ok" },
+  PENDING: { label: msg("Pending"), chip: "chip-warn" },
+  FAILED: { label: msg("Failed"), chip: "chip-bad" },
+  EXPIRED: { label: msg("Expired"), chip: "chip-muted" },
+  ISSUING: { label: msg("Issuing"), chip: "chip-warn" },
 };
+// The ids of the providers that are ordinary words, so they read in the chosen language.
+msg("merchant");
+msg("mock");
 const FILTERS = ["SUCCESSFUL", "PENDING", "FAILED", "EXPIRED"];
-const DATES = [["30", "Last 30 days"], ["1", "Today"], ["7", "Last 7 days"], ["all", "All time"], ["custom", "Custom range…"]];
+const DATES = [["30", msg("Last 30 days")], ["1", msg("Today")], ["7", msg("Last 7 days")], ["all", msg("All time")], ["custom", msg("Custom range…")]];
 
 /** The instants a date choice covers, by the calendar where the events are. */
 function period(choice, custom) {
@@ -39,12 +44,13 @@ function period(choice, custom) {
 
 /** A phone with its middle hidden, so a screen can be shown around. Tapping it shows the whole number. */
 function Phone({ number }) {
+  const t = useT();
   const [shown, setShown] = useState(false);
   if (!number) return "—";
   const digits = String(number);
   const hidden = digits.length >= 9 ? `+${digits.slice(0, 3)} ${digits.slice(3, 5)}••••${digits.slice(-2)}` : `••••${digits.slice(-2)}`;
   return (
-    <button type="button" className="tabular-nums cursor-pointer hover:text-brand" title={shown ? "Hide the number" : "Show the number"} aria-pressed={shown} onClick={() => setShown(!shown)}>
+    <button type="button" className="tabular-nums cursor-pointer hover:text-brand" title={shown ? t("Hide the number") : t("Show the number")} aria-pressed={shown} onClick={() => setShown(!shown)}>
       {shown ? `+${digits}` : hidden}
     </button>
   );
@@ -63,6 +69,7 @@ function Select({ id, label, value, onChange, options, grow = "flex-1 basis-32" 
 
 /** Every payment attempt across providers, for support: filters, counts, export, and "verify now". */
 export default function Payments() {
+  const t = useT();
   const { providers } = useProviders();
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState("");
@@ -93,8 +100,8 @@ export default function Payments() {
     setChecks((c) => ({ ...c, [refId]: { busy: true } }));
     try {
       const res = await api.post(`/admin/payments/${refId}/verify`);
-      const label = STATUS[res.status]?.label || res.status;
-      setChecks((c) => ({ ...c, [refId]: { text: res.reason ? `${label}: ${res.reason}` : label, bad: res.status === "FAILED" } }));
+      const label = STATUS[res.status] ? t(STATUS[res.status].label) : res.status;
+      setChecks((c) => ({ ...c, [refId]: { text: res.reason ? t("{label}: {value}", { label, value: t(res.reason) }) : label, bad: res.status === "FAILED" } }));
       reload();
     } catch (err) {
       setChecks((c) => ({ ...c, [refId]: { text: `${err.message || err}`, bad: true } }));
@@ -105,7 +112,7 @@ export default function Payments() {
     setExporting({ busy: true, error: null });
     try {
       const params = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
-      download("payments.csv", await api.blob(`/admin/payments.csv?${params}`));
+      download(t("payments.csv"), await api.blob(`/admin/payments.csv?${params}`));
       setExporting({ busy: false, error: null });
     } catch (err) {
       setExporting({ busy: false, error: `${err.message || err}` });
@@ -114,8 +121,8 @@ export default function Payments() {
 
   if (user && user.role !== "admin") {
     return (
-      <Message title="Admins only" text="This page is for platform admins.">
-        <Link href="/organiser" className="btn-primary">Events</Link>
+      <Message title={t("Admins only")} text={t("This page is for platform admins.")}>
+        <Link href="/organiser" className="btn-primary">{t("Events")}</Link>
       </Message>
     );
   }
@@ -125,12 +132,12 @@ export default function Payments() {
   return (
     <main className="page py-9 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="page-title">Payments</h1>
+        <h1 className="page-title">{t("Payments")}</h1>
         <div className="flex flex-wrap gap-2.5">
-          <Link href="/agent" className="btn-ghost">Merchant payments</Link>
+          <Link href="/agent" className="btn-ghost">{t("Merchant payments")}</Link>
           <button type="button" className="btn-ghost" disabled={exporting.busy} onClick={exportCsv}>
             <ArrowDownTrayIcon aria-hidden="true" className="size-4" />
-            {exporting.busy ? "Exporting..." : "Export CSV"}
+            {exporting.busy ? t("Exporting...") : t("Export CSV")}
           </button>
         </div>
       </div>
@@ -138,16 +145,16 @@ export default function Payments() {
 
       <div role="search" className="card flex flex-wrap items-end gap-3 px-[18px] py-4">
         <div className="flex-[2] basis-64">
-          <label htmlFor="payment-search" className="label">Search</label>
-          <input id="payment-search" type="search" className="input" autoComplete="off" placeholder="Reference, transaction ID, merchant, phone or buyer" value={list.text} onChange={(e) => list.setText(e.target.value)} />
+          <label htmlFor="payment-search" className="label">{t("Search")}</label>
+          <input id="payment-search" type="search" className="input" autoComplete="off" placeholder={t("Reference, transaction ID, merchant, phone or buyer")} value={list.text} onChange={(e) => list.setText(e.target.value)} />
         </div>
-        <Select id="status" label="Status" value={status} onChange={change(setStatus)} options={[["", "All"], ...FILTERS.map((s) => [s, STATUS[s].label])]} />
-        <Select id="provider" label="Provider" value={provider} onChange={change(setProvider)} options={[["", "All"], ...providers.map((p) => [p.id, p.id])]} />
-        <Select id="date" label="Date" value={date} onChange={change(setDate)} options={DATES} grow="flex-1 basis-36" />
-        <Select id="event" label="Event" value={event} onChange={change(setEvent)} options={[["", "All events"], ...events.map((e) => [e._id, e.title])]} grow="flex-1 basis-36 min-w-0" />
+        <Select id="status" label={t("Status")} value={status} onChange={change(setStatus)} options={[["", t("All")], ...FILTERS.map((s) => [s, t(STATUS[s].label)])]} />
+        <Select id="provider" label={t("Provider")} value={provider} onChange={change(setProvider)} options={[["", t("All")], ...providers.map((p) => [p.id, t(p.id)])]} />
+        <Select id="date" label={t("Date")} value={date} onChange={change(setDate)} options={DATES.map(([v, label]) => [v, t(label)])} grow="flex-1 basis-36" />
+        <Select id="event" label={t("Event")} value={event} onChange={change(setEvent)} options={[["", t("All events")], ...events.map((e) => [e._id, e.title])]} grow="flex-1 basis-44 min-w-0" />
         {date === "custom" && (
           <div className="flex w-full flex-wrap gap-3">
-            {[["from", "From"], ["to", "To"]].map(([key, label]) => (
+            {[["from", t("From")], ["to", t("To")]].map(([key, label]) => (
               <div key={key} className="basis-44">
                 <label htmlFor={`date-${key}`} className="label">{label}</label>
                 <input id={`date-${key}`} type="date" className="input" value={custom[key]} onChange={(e) => change(setCustom)({ ...custom, [key]: e.target.value })} />
@@ -166,7 +173,7 @@ export default function Payments() {
             onClick={() => change(setStatus)(status === s ? "" : s)}
             className="rounded-full bg-surface px-3.5 py-1.5 text-[13px] ring-1 ring-mist cursor-pointer hover:bg-brand-soft aria-pressed:bg-brand-soft aria-pressed:ring-brand"
           >
-            {STATUS[s].label} <strong className="tabular-nums">{data.counts[s].toLocaleString()}</strong>
+            {t(STATUS[s].label)} <strong className="tabular-nums">{t.num(data.counts[s])}</strong>
           </button>
         ))}
         <span className="ml-auto"><Updated at={loadedAt} onRefresh={reload} /></span>
@@ -174,54 +181,54 @@ export default function Payments() {
 
       {error && (
         <div role="alert" className="notice-bad max-w-md">
-          {error} <button type="button" className="link" onClick={reload}>Try again</button>
+          {error} <button type="button" className="link" onClick={reload}>{t("Try again")}</button>
         </div>
       )}
       {!payments && !error && <Loader />}
       {payments && (
-        <section aria-label="Payments" className="card overflow-hidden">
+        <section aria-label={t("Payments")} className="card overflow-hidden">
           <div className={`overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Reference</th>
-                  <th>Event · Package</th>
-                  <th>Provider</th>
-                  <th>Status</th>
-                  <th className="num">Amount</th>
-                  <th>Phone</th>
-                  <th className="num">Qty</th>
-                  <th>Created</th>
-                  <th aria-label="Actions" />
+                  <th>{t("Reference")}</th>
+                  <th>{t("Event · Package")}</th>
+                  <th>{t("Provider")}</th>
+                  <th>{t("Status")}</th>
+                  <th className="num">{t("Amount")}</th>
+                  <th>{t("Phone")}</th>
+                  <th className="num">{t("Qty")}</th>
+                  <th>{t("Created")}</th>
+                  <th aria-label={t("Actions")} />
                 </tr>
               </thead>
               <tbody>
                 {payments.map((p) => {
                   const check = checks[p.refId];
-                  const shown = STATUS[p.status] || { label: p.status, chip: "chip-muted" };
+                  const shown = STATUS[p.status] ? { label: t(STATUS[p.status].label), chip: STATUS[p.status].chip } : { label: p.status, chip: "chip-muted" };
                   return (
                     <tr key={p.refId}>
                       <td className="font-medium" title={p.refId}>
                         {String(p.refId).slice(0, 8)}
-                        {p.transactionId && <div className="text-xs font-normal text-muted nowrap">ID {p.transactionId}</div>}
+                        {p.transactionId && <div className="text-xs font-normal text-muted nowrap">{t("ID {id}", { id: p.transactionId })}</div>}
                       </td>
                       <td className="min-w-40">{[p.eventTitle, p.packageTitle].filter(Boolean).join(" · ") || "—"}</td>
                       <td className="text-ink-soft">
-                        {p.provider}
+                        {t(p.provider)}
                         {p.merchant && <div className="text-xs max-w-40 break-words">{p.merchant.code} · {p.merchant.name}</div>}
                       </td>
                       <td>
                         <span className={shown.chip}>{shown.label}</span>
-                        {p.issueError && <div className="mt-1 max-w-52 text-xs text-bad">{p.issueError}</div>}
+                        {p.issueError && <div className="mt-1 max-w-52 text-xs text-bad">{t(p.issueError)}</div>}
                       </td>
-                      <td className="num font-semibold">{p.amount != null ? `${Number(p.amount).toLocaleString()} ${p.currency || ""}`.trim() : "—"}</td>
+                      <td className="num font-semibold">{p.amount != null ? `${t.num(p.amount)} ${p.currency || ""}`.trim() : "—"}</td>
                       <td className="nowrap text-ink-soft"><Phone number={p.phone} /></td>
                       <td className="num">{p.quantity ?? "—"}</td>
-                      <td className="nowrap text-ink-soft">{eventTime(p.createdAt).format("D MMM, HH:mm")}</td>
+                      <td className="nowrap text-ink-soft">{t.date(p.createdAt, "D MMM, HH:mm")}</td>
                       <td className="nowrap">
                         {(p.status !== "SUCCESSFUL" || p.issueError) && (
                           <button type="button" className="btn-ghost btn-sm" disabled={check?.busy} onClick={() => verify(p.refId)}>
-                            {check?.busy ? "Checking..." : "Verify now"}
+                            {check?.busy ? t("Checking...") : t("Verify now")}
                           </button>
                         )}
                         {check?.text && <div className={`text-xs mt-1 max-w-48 whitespace-normal ${check.bad ? "text-bad" : "text-ink-soft"}`}>{check.text}</div>}
@@ -232,7 +239,7 @@ export default function Payments() {
                 {payments.length === 0 && (
                   <tr>
                     <td colSpan="9" className="!py-6 text-ink-soft">
-                      No payments match. {(narrowed || date !== "all") && <button type="button" className="link" onClick={showAll}>Show all payments</button>}
+                      {t("No payments match.")} {(narrowed || date !== "all") && <button type="button" className="link" onClick={showAll}>{t("Show all payments")}</button>}
                     </td>
                   </tr>
                 )}
@@ -241,16 +248,16 @@ export default function Payments() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hair px-[18px] py-3 text-[13px] text-ink-soft">
             <label className="flex items-center gap-2">
-              Rows per page
+              {t("Rows per page")}
               <select className="input !min-h-9 !w-20 !py-1" value={list.size} onChange={(e) => list.setSize(e.target.value)}>
                 {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </label>
-            <nav aria-label="Pages" className="flex items-center gap-3 tabular-nums">
-              {place.total > 0 && <span>{place.from.toLocaleString()}–{place.to.toLocaleString()} of {place.total.toLocaleString()}</span>}
-              {place.pages > 1 && <button type="button" className="btn-ghost btn-sm" disabled={place.page <= 1} onClick={() => list.setPage(place.page - 1)}>Previous</button>}
-              <span>Page {place.page}{place.pages > 1 ? ` of ${place.pages}` : ""}</span>
-              {place.pages > 1 && <button type="button" className="btn-ghost btn-sm" disabled={place.page >= place.pages} onClick={() => list.setPage(place.page + 1)}>Next</button>}
+            <nav aria-label={t("Pages")} className="flex items-center gap-3 tabular-nums">
+              {place.total > 0 && <span>{t("{from}–{to} of {total}", { from: t.num(place.from), to: t.num(place.to), total: t.num(place.total) })}</span>}
+              {place.pages > 1 && <button type="button" className="btn-ghost btn-sm" disabled={place.page <= 1} onClick={() => list.setPage(place.page - 1)}>{t("Previous")}</button>}
+              <span>{place.pages > 1 ? t("Page {page} of {pages}", { page: place.page, pages: place.pages }) : t("Page {page}", { page: place.page })}</span>
+              {place.pages > 1 && <button type="button" className="btn-ghost btn-sm" disabled={place.page >= place.pages} onClick={() => list.setPage(place.page + 1)}>{t("Next")}</button>}
             </nav>
           </div>
         </section>

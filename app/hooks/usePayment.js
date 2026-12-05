@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { API_URL } from "../lib/api";
 import { readError } from "../lib/session";
+import { languageHeader } from "../lib/i18n/language";
+import { useT } from "../lib/i18n/client";
 
 const FIRST_POLL_DELAY_MS = 15000;
 const POLL_INTERVAL_MS = 5000;
@@ -51,6 +53,7 @@ function removeSaved(eventId) {
  * until the buyer chooses startOver().
  */
 export default function usePayment(event, eventPackage, provider) {
+  const t = useT();
   const [status, setStatus] = useState(null); // null | pending | SUCCESSFUL | FAILED | ...
   const [reason, setReason] = useState(null);
   const [error, setError] = useState(null);
@@ -196,7 +199,7 @@ export default function usePayment(event, eventPackage, provider) {
     try {
       res = await fetch(`${API_URL}/payments/start`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...languageHeader() },
         body: JSON.stringify({
           provider: provider.id,
           eventId: event._id,
@@ -223,7 +226,7 @@ export default function usePayment(event, eventPackage, provider) {
       if (res.status === 200) return settle(await res.json());
       if (res.status === 202) {
         const body = await res.json();
-        if (!body.refId) throw Error("The payment started without a reference; check your phone before trying again");
+        if (!body.refId) throw Error(t("The payment started without a reference; check your phone before trying again"));
         setTestMode(Boolean(body.mock));
         return startPolling(body.refId, body.mock ? 500 : FIRST_POLL_DELAY_MS);
       }
@@ -241,7 +244,7 @@ export default function usePayment(event, eventPackage, provider) {
         const body = await res.clone().json().catch(() => ({}));
         if (body.refId) return startPolling(body.refId, 0, true);
       }
-      throw Error(await readError(res, "Payment request failed"));
+      throw Error(await readError(res, t("Payment request failed")));
     } catch (err) {
       if (gen !== generation.current) return;
       starting.current = false;
@@ -265,16 +268,17 @@ export default function usePayment(event, eventPackage, provider) {
       timer.current = setTimeout(() => poll(attempt + 1, gen), POLL_INTERVAL_MS);
     };
     try {
-      const res = await fetch(`${API_URL}/payments/${refId.current}`);
+      const res = await fetch(`${API_URL}/payments/${refId.current}`, { headers: languageHeader() });
       if (gen !== generation.current) return;
-      if (!res.ok) throw Error(await readError(res, "Could not check the payment"));
+      if (!res.ok) throw Error(await readError(res, t("Could not check the payment")));
       const body = await res.json();
       if (gen !== generation.current) return;
       if (body.status === "PENDING") return retry();
       settle(body);
     } catch (err) {
       if (gen !== generation.current) return;
-      setError(`${err.message || err}`);
+      // A request that never arrived fails in the browser's own English words.
+      setError(err instanceof TypeError ? t("Could not check the payment") : `${err.message || err}`);
       retry();
     }
   }
@@ -290,13 +294,13 @@ export default function usePayment(event, eventPackage, provider) {
     try {
       const res = await fetch(`${API_URL}/payments/lookup`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...languageHeader() },
         body: JSON.stringify({ provider: provider.id, phone }),
       });
-      if (!res.ok) return { ok: false, reason: await readError(res, "Could not check the number") };
+      if (!res.ok) return { ok: false, reason: await readError(res, t("Could not check the number")) };
       return await res.json();
     } catch {
-      return { ok: false, reason: "Could not check the number" };
+      return { ok: false, reason: t("Could not check the number") };
     }
   }
 

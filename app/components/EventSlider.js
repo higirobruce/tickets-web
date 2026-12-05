@@ -1,6 +1,7 @@
 "use client";
 import { Children, useEffect, useRef, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from "@heroicons/react/24/solid";
+import { useT } from "../lib/i18n/client";
 
 /** How long one set of cards stays before the next slides in. */
 const EVERY = 6000;
@@ -16,6 +17,7 @@ const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matc
  * Someone who asks their device for less motion gets it standing still.
  */
 export default function EventSlider({ label, children }) {
+  const t = useT();
   const track = useRef(null);
   const [view, setView] = useState({ pages: 1, page: 0 });
   const [playing, setPlaying] = useState(false);
@@ -71,7 +73,7 @@ export default function EventSlider({ label, children }) {
   return (
     <div
       role="region"
-      aria-roledescription="carousel"
+      aria-roledescription={t("carousel")}
       aria-label={label}
       onPointerEnter={(e) => e.pointerType === "mouse" && setHover(true)}
       onPointerLeave={() => setHover(false)}
@@ -92,10 +94,10 @@ export default function EventSlider({ label, children }) {
         </div>
         {many && (
           <>
-            <button type="button" className={`${arrow} -left-3 lg:-left-5 xl:-left-14`} aria-label="Previous events" onClick={() => go(view.page - 1)}>
+            <button type="button" className={`${arrow} -left-3 lg:-left-5 xl:-left-14`} aria-label={t("Previous events")} onClick={() => go(view.page - 1)}>
               <ChevronLeftIcon className="size-5" aria-hidden="true" />
             </button>
-            <button type="button" className={`${arrow} -right-3 lg:-right-5 xl:-right-14`} aria-label="Next events" onClick={() => go(view.page + 1)}>
+            <button type="button" className={`${arrow} -right-3 lg:-right-5 xl:-right-14`} aria-label={t("Next events")} onClick={() => go(view.page + 1)}>
               <ChevronRightIcon className="size-5" aria-hidden="true" />
             </button>
           </>
@@ -104,17 +106,17 @@ export default function EventSlider({ label, children }) {
       {many && (
         <div className="relative mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
           {view.pages > MOST_DOTS ? (
-            <span className="text-sm text-ink-soft tabular-nums">{view.page + 1} of {view.pages}</span>
+            <span className="text-sm text-ink-soft tabular-nums">{t("{page} of {pages}", { page: view.page + 1, pages: view.pages })}</span>
           ) : (
             <div className="flex items-center justify-center">
               {Array.from({ length: view.pages }, (_, i) => (
-                <button key={i} type="button" className="group p-1.5 cursor-pointer" aria-label={`Page ${i + 1} of ${view.pages}`} aria-current={i === view.page ? "true" : undefined} onClick={() => go(i)}>
+                <button key={i} type="button" className="group p-1.5 cursor-pointer" aria-label={t("Page {page} of {pages}", { page: i + 1, pages: view.pages })} aria-current={i === view.page ? "true" : undefined} onClick={() => go(i)}>
                   <span className={`block h-2 rounded-full transition-all ${i === view.page ? "w-6 bg-brand" : "w-2 bg-brand/25 group-hover:bg-brand/50"}`} />
                 </button>
               ))}
             </div>
           )}
-          <button type="button" className="rounded-full p-1.5 text-brand hover:bg-brand-soft cursor-pointer" aria-label={playing ? "Stop the events sliding" : "Let the events slide"} title={playing ? "Pause" : "Play"} onClick={() => setPlaying(!playing)}>
+          <button type="button" className="rounded-full p-1.5 text-brand hover:bg-brand-soft cursor-pointer" aria-label={playing ? t("Stop the events sliding") : t("Let the events slide")} title={playing ? t("Pause") : t("Play")} onClick={() => setPlaying(!playing)}>
             {playing ? <PauseIcon className="size-4" aria-hidden="true" /> : <PlayIcon className="size-4" aria-hidden="true" />}
           </button>
         </div>

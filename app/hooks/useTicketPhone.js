@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { isMobileIn } from "../lib/phone";
 import useCountries from "./useCountries";
+import { useT } from "../lib/i18n/client";
 import usePhoneInput from "./usePhoneInput";
 
 /**
@@ -9,6 +10,7 @@ import usePhoneInput from "./usePhoneInput";
  * others are the ones the server can text.
  */
 export default function useTicketPhone(rule) {
+  const t = useT();
   const served = useCountries();
   const countries = rule?.countryCode && !served.includes(rule.countryCode) ? [rule.countryCode, ...served] : served;
   const [open, setOpenState] = useState(false);
@@ -23,10 +25,10 @@ export default function useTicketPhone(rule) {
   /** What is wrong with it, in words, or null. */
   const problem = () => {
     if (!open) return null;
-    if (!digits) return "Enter the number for the tickets, or use the same number.";
+    if (!digits) return t("Enter the number for the tickets, or use the same number.");
     if (!typed.code) return input.problem();
     if (typed.code === rule?.countryCode && rule?.pattern) {
-      return new RegExp(rule.pattern).test(digits) ? null : `Number for the tickets: ${rule.hint}`;
+      return new RegExp(rule.pattern).test(digits) ? null : t("Number for the tickets: {hint}", { hint: t(rule.hint) });
     }
     return isMobileIn(typed.code, digits) ? null : input.problem();
   };

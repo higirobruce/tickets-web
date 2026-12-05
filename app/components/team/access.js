@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { isOver } from "@/app/lib/events";
-import { eventTime } from "@/app/lib/format";
+import { msg } from "@/app/lib/i18n/core";
+import { useT } from "@/app/lib/i18n/client";
 
 /** What each kind of team account is for. */
 export const ROLES = {
-  staff: { name: "Gate staff", one: "gate staff", does: "Admits tickets at the door", cannot: "cannot admit tickets" },
-  agent: { name: "Agent", one: "agent", does: "Confirms merchant code payments", cannot: "cannot confirm payments" },
+  staff: { name: msg("Gate staff"), add: msg("Add gate staff"), does: msg("Admits tickets at the door"), without: msg("Without an event they cannot admit tickets."), later: msg("You can add them now and choose events later; until then they cannot admit tickets."), none: msg("No events yet: cannot admit tickets") },
+  agent: { name: msg("Agent"), add: msg("Add agent"), does: msg("Confirms merchant code payments"), without: msg("Without an event they cannot confirm payments."), later: msg("You can add them now and choose events later; until then they cannot confirm payments."), none: msg("No events yet: cannot confirm payments") },
 };
 
 export const merchantLabel = (m) => `${m.code} · ${m.name}`;
@@ -17,12 +18,13 @@ export const merchantLabel = (m) => `${m.code} · ${m.name}`;
 const choices = (events, had) => events.filter((e) => !isOver(e) || had.includes(e._id));
 
 /** What "all events" means for this person: the organiser's own, or every event on the platform. */
-export const allLabel = (scope) => (scope === "own" ? "All my events, including new ones" : scope ? `All of ${scope}'s events, including new ones` : "All events, including new ones");
+export const allLabel = (t, scope) => (scope === "own" ? t("All my events, including new ones") : scope ? t("All of {name}'s events, including new ones", { name: scope }) : t("All events, including new ones"));
 
 const SEARCH_FROM = 8; // a shorter list is read at a glance
 
 /** Any number of things from a list: one per row, with a search once it is long and a count of the chosen. */
 export function Picker({ legend, options, chosen, onChange, search, empty }) {
+  const t = useT();
   const [text, setText] = useState("");
   // What was chosen when the list opened comes first; rows then stay where they are while being ticked.
   const [first] = useState(() => new Set(chosen));
@@ -38,8 +40,8 @@ export function Picker({ legend, options, chosen, onChange, search, empty }) {
       <div className="flex items-baseline justify-between gap-3">
         <span aria-hidden="true" className="label !mb-0">{legend}</span>
         <span className="text-xs text-muted">
-          <span aria-live="polite">{chosen.length} selected</span>
-          {chosen.length > 0 && <button type="button" className="link ml-3 cursor-pointer" onClick={() => onChange([])}>Clear</button>}
+          <span aria-live="polite">{t.n(chosen.length, "{count} selected", "{count} selected")}</span>
+          {chosen.length > 0 && <button type="button" className="link ml-3 cursor-pointer" onClick={() => onChange([])}>{t("Clear")}</button>}
         </span>
       </div>
       {options.length >= SEARCH_FROM && (
@@ -51,7 +53,7 @@ export function Picker({ legend, options, chosen, onChange, search, empty }) {
       {options.length === 0 ? (
         <p className="text-sm text-ink-soft">{empty}</p>
       ) : rows.length === 0 ? (
-        <p className="py-2 text-sm text-ink-soft">Nothing matches “{text.trim()}”.</p>
+        <p className="py-2 text-sm text-ink-soft">{t("Nothing matches “{search}”.", { search: text.trim() })}</p>
       ) : (
         <div className="divide-y divide-hair overflow-hidden rounded-[var(--radius-control)] ring-1 ring-line">
           {rows.map((o) => (
@@ -84,16 +86,17 @@ export function Choice({ name, checked, onChange, title, text }) {
 
 /** Which events a person works on: all of them, or the ones ticked. `had` keeps their ended events listed. */
 export function EventAccess({ events, had = [], value, onChange, scope }) {
-  const options = choices(events, had).map((e) => ({ id: e._id, title: e.title, note: `${eventTime(e.date).format("ddd D MMM YYYY")}${isOver(e) ? " · ended" : ""}` }));
+  const t = useT();
+  const options = choices(events, had).map((e) => ({ id: e._id, title: e.title, note: `${t.date(e.date, "ddd D MMM YYYY")}${isOver(e) ? ` · ${t("ended")}` : ""}` }));
   const set = (change) => onChange({ ...value, ...change });
   return (
     <div className="space-y-3">
-      <div role="radiogroup" aria-label="Events they work on" className="grid gap-2">
-        <Choice name="event-access" checked={value.allEvents} onChange={() => set({ allEvents: true })} title={allLabel(scope)} />
-        <Choice name="event-access" checked={!value.allEvents} onChange={() => set({ allEvents: false })} title="Only the events chosen here" />
+      <div role="radiogroup" aria-label={t("Events they work on")} className="grid gap-2">
+        <Choice name="event-access" checked={value.allEvents} onChange={() => set({ allEvents: true })} title={allLabel(t, scope)} />
+        <Choice name="event-access" checked={!value.allEvents} onChange={() => set({ allEvents: false })} title={t("Only the events chosen here")} />
       </div>
       {!value.allEvents && (
-        <Picker legend="Events" options={options} chosen={value.events} onChange={(chosen) => set({ events: chosen })} search="Search events" empty="There are no upcoming events to assign." />
+        <Picker legend={t("Events")} options={options} chosen={value.events} onChange={(chosen) => set({ events: chosen })} search={t("Search events")} empty={t("There are no upcoming events to assign.")} />
       )}
     </div>
   );
@@ -101,12 +104,20 @@ export function EventAccess({ events, had = [], value, onChange, scope }) {
 
 /** Where an agent works, and which merchant codes they confirm. One point of sale; any number of codes. */
 export function DeskAccess({ desk, value, onChange }) {
+  const t = useT();
   const { merchants, places } = desk;
   const set = (change) => onChange({ ...value, ...change });
   if (!merchants.length || !places.length) {
     return (
       <p className="notice-warn">
-        An agent needs a point of sale and a merchant code. Add {!merchants.length && !places.length ? "them" : !places.length ? "a point of sale" : "a merchant"} on the <Link href="/admin/merchants" className="link">Merchants</Link> page first.
+        {t(
+          !merchants.length && !places.length
+            ? msg("An agent needs a point of sale and a merchant code. Add them on the {page} page first.")
+            : !places.length
+              ? msg("An agent needs a point of sale and a merchant code. Add a point of sale on the {page} page first.")
+              : msg("An agent needs a point of sale and a merchant code. Add a merchant on the {page} page first."),
+          { page: <Link href="/admin/merchants" className="link">{t("Merchants")}</Link> }
+        )}
       </p>
     );
   }
@@ -114,19 +125,19 @@ export function DeskAccess({ desk, value, onChange }) {
   return (
     <div className="space-y-4">
       <div>
-        <label htmlFor="desk-place" className="label">Point of sale</label>
+        <label htmlFor="desk-place" className="label">{t("Point of sale")}</label>
         <select id="desk-place" className="input" value={value.pointOfSale} onChange={(e) => set({ pointOfSale: e.target.value })}>
-          <option value="">Choose a point of sale</option>
+          <option value="">{t("Choose a point of sale")}</option>
           {places.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
         </select>
         {place && <p className="mt-1.5 text-xs text-muted break-words">{place.address}</p>}
       </div>
       <Picker
-        legend="Merchant codes they handle"
+        legend={t("Merchant codes they handle")}
         options={merchants.map((m) => ({ id: m._id, title: m.code, note: m.name }))}
         chosen={value.merchants}
         onChange={(chosen) => set({ merchants: chosen })}
-        search="Search codes or names"
+        search={t("Search codes or names")}
       />
     </div>
   );
