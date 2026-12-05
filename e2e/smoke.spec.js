@@ -982,3 +982,17 @@ test("complimentary tickets are ticked in the list and printed; paid ones cannot
   await page.goto(`/organiser/events/${event.slug}?tab=complimentary`);
   await expect(page.getByLabel("Package").locator("option")).toHaveText(["Regular · 5,000 BIF", "VIP · 20,000 BIF"]);
 });
+
+test("a password reset is asked for in the language the page is shown in", async ({ page, context, baseURL }) => {
+  const ask = async () => {
+    await page.goto("/forgot");
+    await page.locator('input[type="email"]').fill(`nobody-${suffix}@example.com`);
+    const sent = page.waitForRequest((r) => r.url() === `${API}/users/forgot` && r.method() === "POST");
+    await page.locator('main form button[type="submit"]').click();
+    return (await sent).headers()["x-language"];
+  };
+  // Nobody has used the language switch here: the page is in English, and so is what gets sent.
+  expect(await ask()).toBe("en");
+  await context.addCookies([{ name: "lang", value: "fr", url: baseURL }]);
+  expect(await ask()).toBe("fr");
+});

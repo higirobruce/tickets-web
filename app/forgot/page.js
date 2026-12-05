@@ -3,7 +3,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { API_URL, reach } from "../lib/api";
 import { useT } from "../lib/i18n/client";
-import { languageHeader } from "../lib/i18n/language";
 import AuthShell from "../components/AuthShell";
 import { readError } from "../lib/session";
 
@@ -18,7 +17,8 @@ export default function Forgot() {
     setState({ busy: true, done: null, error: null });
     reach(`${API_URL}/users/forgot`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...languageHeader() },
+      // Whoever asks reads the answer, so it is written in the language of this page, chosen or not.
+      headers: { "Content-Type": "application/json", "X-Language": t.lang },
       body: JSON.stringify({ email, via }),
     })
       .then(async (res) => {
