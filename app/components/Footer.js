@@ -29,7 +29,7 @@ export default async function Footer() {
       <div className="bg-footer text-white/80 text-xs">
         <div className="page py-4 flex flex-wrap items-center justify-between gap-2">
           <span>{t("Copyright TikEventz – {year}", { year: new Date().getFullYear() })}</span>
-          <a href="https://zanoflow.com/" className="hover:text-white">{t("Powered by Zano Technologies Ltd")}</a>
+          <a href="https://zanoflow.com/" target="_blank" rel="noopener noreferrer" className="hover:text-white">{t("Powered by Zano Technologies Ltd")}</a>
         </div>
       </div>
     </footer>
