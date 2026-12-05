@@ -128,14 +128,21 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
   await expect(page.getByText("Valid", { exact: true })).toBeVisible();
 
   // Gate: open the ticket without showOnly, log in inline, consume
-  await openGates(event);
   await page.goto(ticketHref.replace("?showOnly=1", ""));
   await page.getByLabel("Your username").fill(organiser.email);
   await page.getByLabel("Password").fill(organiser.password);
   await page.getByRole("button", { name: "Sign in" }).click();
+  // Too early: the refusal is shown and the question closes
+  await page.getByRole("button", { name: "Admit ticket" }).click();
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Entry is not open yet" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm" })).toHaveCount(0);
+
+  await openGates(event);
   await page.getByRole("button", { name: "Admit ticket" }).click();
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByText("Ticket already used")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Entry is not open yet" })).toHaveCount(0);
 
   // Organiser dashboard counts it
   await page.goto(`/organiser/events/${event.slug}`);

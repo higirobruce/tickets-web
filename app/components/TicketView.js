@@ -114,6 +114,7 @@ export default function TicketView({ id }) {
       })
       .catch((err) => {
         setError(`${err.message || err}`);
+        setConfirming(false); // the question is answered; asking it again under the refusal would mislead
         if (!getSession()) setUser(null);
       })
       .finally(() => setConsuming(false));
