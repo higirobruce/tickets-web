@@ -40,6 +40,23 @@ async function setStatus(request, email, status) {
   expect(res.ok()).toBeTruthy();
 }
 
+/** The gate opens 12 hours before the start, so an event is brought near in the database before anyone is admitted. */
+let opened = [];
+async function moveEvents(slugs, start) {
+  const db = await mongoose.createConnection(process.env.E2E_DB).asPromise();
+  await db.collection("events").updateMany({ slug: { $in: slugs } }, { $set: { date: new Date(start), endDate: new Date(start + 6 * 60 * 60 * 1000) } });
+  await db.close();
+}
+async function openGates(event) {
+  opened.push(event.slug);
+  await moveEvents([event.slug], Date.now() + 60 * 60 * 1000);
+}
+// Back to its far date afterwards: every test's event has the same title, and a near one would be listed first.
+test.afterEach(async () => {
+  if (opened.length) await moveEvents(opened, Date.parse("2030-03-15T19:00:00.000Z"));
+  opened = [];
+});
+
 /** Register a fresh organiser and one event straight through the API so each UI test starts from a known state. */
 async function seed(request) {
   const organiser = {
@@ -111,6 +128,7 @@ test("buy a ticket, open it from its link, scan it, see it on the dashboard", as
   await expect(page.getByText("Valid", { exact: true })).toBeVisible();
 
   // Gate: open the ticket without showOnly, log in inline, consume
+  await openGates(event);
   await page.goto(ticketHref.replace("?showOnly=1", ""));
   await page.getByLabel("Your username").fill(organiser.email);
   await page.getByLabel("Password").fill(organiser.password);
@@ -250,6 +268,13 @@ test("gate staff created by an organiser can admit a ticket from the scan page",
   // One assigned event: it is already chosen, no picker in the way
   await expect(page.getByText("Scanning for")).toBeVisible();
 
+  // The event is years away: nobody gets in yet, and the screen says from when
+  await page.getByLabel("Ticket code").fill(code.toLowerCase());
+  await page.getByRole("button", { name: "Admit" }).click();
+  await expect(page.getByText("Entry not open yet").first()).toBeVisible();
+  await expect(page.getByText(/It opens Fri 15 Mar 2030/).first()).toBeVisible();
+
+  await openGates(event);
   await page.getByLabel("Ticket code").fill(code.toLowerCase());
   await page.getByRole("button", { name: "Admit" }).click();
   await expect(page.getByText(`Admit ticket ${code}`).first()).toBeVisible();
@@ -325,6 +350,7 @@ test("anyone can check a ticket on the event page: not used, used, or invalid", 
   await expect(answer).toContainText("Invalid ticket");
 
   // Admitted at the gate, then checked by the whole link from its SMS
+  await openGates(event);
   expect((await request.post(`${API}/tickets/scan/${ticket.code}`, { headers })).ok()).toBeTruthy();
   await code.fill(`Your ticket: localhost:3009/t/${ticket.code}`);
   await submit.click();
@@ -927,6 +953,7 @@ test("complimentary tickets are ticked in the list and printed; paid ones cannot
 
   // One of them is scanned at the gate meanwhile: it is unticked, and the rest can be printed
   const { tickets } = await (await request.get(`${API}/events/${event._id}/tickets?q=bancobu`, { headers })).json();
+  await openGates(event);
   expect((await request.post(`${API}/tickets/consume/${tickets[0].code}`, { headers })).ok()).toBeTruthy();
   await bar.getByRole("button", { name: "Preview and print 4 tickets" }).click();
   await expect(bar.getByRole("alert")).toContainText("1 ticket could no longer be printed and was unticked.");

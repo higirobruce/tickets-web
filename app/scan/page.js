@@ -42,6 +42,10 @@ const REFUSALS = {
   revoked: msg("Badge revoked"),
   "other-event": msg("Wrong event"),
   "not-assigned": msg("Not your event"),
+  early: msg("Entry not open yet"),
+  ended: msg("Event ended"),
+  cancelled: msg("Event cancelled"),
+  postponed: msg("Event postponed"),
 };
 
 function refusal(t, err, unknown = msg("Unknown ticket")) {
