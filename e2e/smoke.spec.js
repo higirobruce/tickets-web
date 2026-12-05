@@ -996,3 +996,26 @@ test("a password reset is asked for in the language the page is shown in", async
   await context.addCookies([{ name: "lang", value: "fr", url: baseURL }]);
   expect(await ask()).toBe("fr");
 });
+
+test("an invitation is sent in the language of the admin's page", async ({ page, context, baseURL }) => {
+  await page.goto("/admin");
+  await page.locator("#email").fill(admin.email);
+  await page.locator("#password").fill(admin.password);
+  await page.locator('form button[type="submit"]').click();
+  await page.waitForURL((u) => !u.pathname.endsWith("/admin"));
+
+  const ask = async (words) => {
+    await page.goto("/organiser/staff");
+    await page.getByRole("tab", { name: words.tab }).click();
+    await page.getByRole("button", { name: words.add }).first().click();
+    await page.getByLabel(words.first).fill("Invited");
+    await page.getByLabel(words.email).fill(`invited-${suffix}@example.com`);
+    await page.getByRole("button", { name: words.preset, exact: true }).click();
+    const sent = page.waitForRequest((r) => r.url() === `${API}/admin/platform-users` && r.method() === "POST");
+    await page.getByRole("button", { name: words.send }).click();
+    return (await sent).headers()["x-language"];
+  };
+  expect(await ask({ tab: /Platform users/, add: "Add platform user", first: "First name", email: "Email (their username)", preset: "Support", send: /Add and send invitation/ })).toBe("en");
+  await context.addCookies([{ name: "lang", value: "fr", url: baseURL }]);
+  expect(await ask({ tab: /Utilisateurs/, add: "Ajouter un utilisateur", first: "Prénom", email: /^E-mail/, preset: "Assistance", send: /Ajouter et envoyer/ })).toBe("fr");
+});

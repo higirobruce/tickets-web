@@ -23,8 +23,8 @@ export async function reach(input, init) {
   }
 }
 
-async function request(method, path, body, { auth = true } = {}) {
-  const headers = auth ? authHeaders() : { "Content-Type": "application/json", ...languageHeader() };
+async function request(method, path, body, { auth = true, headers: extra } = {}) {
+  const headers = { ...(auth ? authHeaders() : { "Content-Type": "application/json", ...languageHeader() }), ...extra };
   const upload = typeof FormData !== "undefined" && body instanceof FormData;
   if (upload) delete headers["Content-Type"]; // the browser sets it, with the boundary between parts
   const res = await reach(`${API_URL}${path}`, {

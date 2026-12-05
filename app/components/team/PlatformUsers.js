@@ -52,6 +52,9 @@ function problem(t, form) {
 
 const EMPTY = { firstName: "", lastName: "", email: "", rights: [] };
 
+/** The invitation is written in the language of the page it is sent from, chosen or not. */
+const asShown = (t) => ({ headers: { "X-Language": t.lang } });
+
 /** Adds someone: who they are and what they may do. They choose their own password from the email. */
 function AddPlatformUser({ onAdded, onClose }) {
   const t = useT();
@@ -69,7 +72,7 @@ function AddPlatformUser({ onAdded, onClose }) {
     if (wrong) return;
     setSaving(true);
     try {
-      const made = await api.post("/admin/platform-users", form);
+      const made = await api.post("/admin/platform-users", form, asShown(t));
       await onAdded(made.sent
         ? t("{name} has been added. An email to {email} lets them choose a password.", { name: made.firstName, email: made.email })
         : t("{name} has been added, but the email could not be sent. Open their name to send it again.", { name: made.firstName }));
@@ -138,7 +141,7 @@ function PlatformPanel({ person, onSaved, onClose }) {
     if (wrong) return;
     if (emailChanged && (await ask({ title: t("Change their login to {email}?", { email: form.email.trim() }), text: t("They log in with the new email from now on. Their password stays the same."), action: t("Change email"), back: t("Keep editing") })) === null) return;
     run(async () => {
-      await api.put(`/admin/platform-users/${person._id}`, form);
+      await api.put(`/admin/platform-users/${person._id}`, form, asShown(t));
       await onSaved(t("Saved changes for {name}.", { name: form.firstName.trim() }), true);
     });
   }
@@ -155,7 +158,7 @@ function PlatformPanel({ person, onSaved, onClose }) {
   }
 
   const invite = () => run(async () => {
-    const { sent } = await api.post(`/admin/platform-users/${person._id}/invite`);
+    const { sent } = await api.post(`/admin/platform-users/${person._id}/invite`, undefined, asShown(t));
     if (sent) setNote(t("A new invitation is on its way to {email}.", { email: person.email }));
     else setError(t("The email could not be sent. Try again."));
   });
