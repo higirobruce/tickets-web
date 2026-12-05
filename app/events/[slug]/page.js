@@ -65,12 +65,12 @@ export default async function EventPage({ params }) {
             <div className="card p-4"><dt className="text-ink-soft">{t("Accepted payment methods")}</dt><dd className="font-medium"><PaymentMethods /></dd></div>
           </dl>
         </section>
-        {/* On a phone the agents and the ticket check come after the tickets; on a wide screen, under the details. */}
+        {/* On a phone the points of sale and the ticket check come after the tickets; on a wide screen, under the details. */}
         <div className="lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:row-span-2">
           <PurchasePanel event={event} online={online} />
         </div>
         <div className="space-y-6 lg:col-start-1">
-          {fromAgents && <WhereToBuy sellers={selling.sellers || []} />}
+          {fromAgents && <WhereToBuy points={selling.points || []} />}
           <TicketCheck event={event} />
         </div>
       </div>

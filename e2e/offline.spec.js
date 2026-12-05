@@ -34,6 +34,7 @@ test("with online payment off, the event page sends buyers to the agents", async
   });
   const merchant = await post("/admin/merchants", token, { code: `OFF${suffix}`, name: `Bar Alpha ${suffix}` });
   const place = await post("/admin/points-of-sale", token, { name: `Zanzi Bar ${suffix}`, address: "Bujumbura, Avenue 18, Kabezi" });
+  const bare = await post("/admin/points-of-sale", token, { name: `Quiet Corner ${suffix}`, address: "Gitega, Avenue 3" });
   await post("/users/staff", token, {
     role: "agent",
     firstName: "Aline",
@@ -58,11 +59,18 @@ test("with online payment off, the event page sends buyers to the agents", async
   await page.getByRole("link", { name: "See where to buy" }).click();
   const where = page.getByRole("region", { name: "Where to buy tickets" });
   await expect(where).toBeInViewport();
-  const agent = where.getByRole("listitem").filter({ hasText: "Aline Niyonkuru" });
-  await expect(agent).toContainText(place.name);
-  await expect(agent).toContainText(place.address);
-  await expect(agent).toContainText(merchant.name);
-  await expect(agent.getByRole("link", { name: /^Call Aline Niyonkuru/ })).toHaveAttribute("href", "tel:+25779000123");
+  const shop = where.getByRole("listitem").filter({ has: page.getByRole("heading", { name: place.name }) });
+  await expect(shop).toContainText(place.address);
+  await expect(shop).toContainText(merchant.name);
+  await expect(shop.getByRole("link", { name: `Call ${place.name} on +257 79 00 01 23` })).toHaveAttribute("href", "tel:+25779000123");
+  // The agent is never named
+  await expect(where).not.toContainText("Aline");
+  await expect(where).not.toContainText("Niyonkuru");
+  // A point of sale with no agent is listed too, with nothing to call
+  const quiet = where.getByRole("listitem").filter({ has: page.getByRole("heading", { name: bare.name }) });
+  await expect(quiet).toContainText(bare.address);
+  await expect(quiet.getByRole("link")).toHaveCount(0);
+  await expect(quiet).not.toContainText("Merchant");
   // Checking a ticket has nothing to do with paying, and stays
   await expect(page.getByRole("region", { name: "Check a ticket" })).toBeVisible();
 
