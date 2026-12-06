@@ -15,6 +15,8 @@ const looksRight = (code) => /^([0-9A-Z]{8}|\d{8,15})$/.test(code);
 /** Each answer has its own words, shape and colour, so none rests on colour alone. */
 const ANSWERS = {
   unused: { title: msg("Valid – Not used"), Icon: CheckCircleIcon, box: "bg-ok-soft ring-ok/30", tone: "text-ok" },
+  // A ticket for several people with some of them in: still good, so not the warning of a used one.
+  partly: { title: msg("Valid – Partly used"), Icon: CheckCircleIcon, box: "bg-ok-soft ring-ok/30", tone: "text-ok" },
   used: { title: msg("Valid – Used"), Icon: ExclamationTriangleIcon, box: "bg-warn-soft ring-warn/30", tone: "text-warn" },
   invalid: { title: msg("Invalid ticket"), Icon: XCircleIcon, box: "bg-bad-soft ring-bad/30", tone: "text-bad" },
 };
@@ -26,7 +28,21 @@ const EVENT_NOTES = {
   ended: msg("This event has ended."),
 };
 
+/** A ticket that admits several people says how many came in; the others have nothing to add. */
+function groupMeaning(answer, event, t) {
+  const { admits, entered } = answer;
+  if (answer.result === "unused") {
+    return entered
+      ? [t("{entered} of {admits} people have entered {title} with this ticket. {left} can still enter.", { entered, admits, title: event.title, left: admits - entered }), t("A copy carries the same code: the gate lets in no more than {admits} people in all.", { admits })]
+      : [t("Nobody has entered {title} with this ticket yet. It admits {admits} people.", { title: event.title, admits }), t("A copy carries the same code: the gate lets in no more than {admits} people in all.", { admits })];
+  }
+  return [answer.usedAt
+    ? t("All {admits} people have already entered with this ticket. The last on {date}. It cannot be used again.", { admits, date: t.date(answer.usedAt) })
+    : t("All {admits} people have already entered with this ticket. It cannot be used again.", { admits })];
+}
+
 function meaning(answer, event, t) {
+  if (answer.admits > 1 && answer.result !== "invalid") return groupMeaning(answer, event, t);
   if (answer.result === "unused") {
     return [t("Nobody has entered {title} with this ticket yet.", { title: event.title }), t("A copy carries the same code: only the first person to show it at the gate gets in.")];
   }
@@ -46,7 +62,7 @@ export default function TicketCheck({ event }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const result = useRef(null);
-  const shown = answer && ANSWERS[answer.result];
+  const shown = answer && ANSWERS[answer.result === "unused" && answer.entered > 0 ? "partly" : answer.result];
   const note = answer && answer.result !== "invalid" && EVENT_NOTES[eventState(event)];
 
   // On a small screen the answer can arrive below the fold.
@@ -121,6 +137,7 @@ export default function TicketCheck({ event }) {
               <dl className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
                 {answer.ticket && <div className="flex gap-1.5"><dt className="text-ink-soft">{t("Ticket")}</dt><dd className="font-semibold tabular-nums">{answer.ticket}</dd></div>}
                 {answer.package && <div className="flex gap-1.5"><dt className="text-ink-soft">{t("Type")}</dt><dd className="font-semibold">{answer.package}</dd></div>}
+                {answer.admits > 1 && <div className="flex gap-1.5"><dt className="text-ink-soft">{t("Entered")}</dt><dd className="font-semibold tabular-nums">{t("{entered} of {admits}", { entered: answer.entered, admits: answer.admits })}</dd></div>}
                 {/* A screenshot of an old answer proves nothing, so each says when it was given. */}
                 <div className="flex gap-1.5"><dt className="text-ink-soft">{t("Checked")}</dt><dd className="font-semibold tabular-nums">{t.date(answer.at)}</dd></div>
               </dl>

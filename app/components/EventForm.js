@@ -13,7 +13,9 @@ import { useT } from "../lib/i18n/client";
 
 /** The currencies a ticket can be priced in, each with the country and dialling code shown beside it. */
 const CURRENCIES = { BIF: msg("Burundi +257"), USD: msg("USA +1"), EUR: msg("Europe") };
-const emptyPackage = () => ({ title: "", price: "", currency: "BIF", capacity: "", soldOut: false });
+const emptyPackage = () => ({ title: "", price: "", currency: "BIF", capacity: "", admits: "", soldOut: false });
+/** People admitted per ticket, shown once it matters: set above one, or asked for. */
+const showsAdmits = (p) => Boolean(p.showAdmits) || (p.admits !== "" && p.admits != null && Number(p.admits) > 1);
 
 /** A typed date and time as plain clock arithmetic, free of time zones. */
 const clock = (input) => Date.parse(`${input}Z`);
@@ -23,7 +25,7 @@ const asInput = (time) => new Date(time).toISOString().slice(0, 16);
 function packagesOf(source, copy) {
   return source.packages.map((p) => {
     const kept = copy ? { title: p.title, currency: p.currency } : p;
-    return { ...emptyPackage(), ...kept, price: String(p.price ?? ""), capacity: p.capacity ?? "" };
+    return { ...emptyPackage(), ...kept, price: String(p.price ?? ""), capacity: p.capacity ?? "", admits: p.admits ?? "" };
   });
 }
 
@@ -122,8 +124,14 @@ export default function EventForm({ event, copyOf }) {
         price: Number(p.price),
         currency: p.currency,
         capacity: p.capacity === "" || p.capacity === null || p.capacity === undefined ? null : Number(p.capacity),
+        // Null says "one person", and clears what was set; leaving it out would keep what was saved.
+        admits: p.admits === "" || p.admits === null || p.admits === undefined ? null : Number(p.admits),
         soldOut: Boolean(p.soldOut),
       }));
+    if (packages.some((p) => p.admits !== null && !(Number.isInteger(p.admits) && p.admits >= 1 && p.admits <= 100))) {
+      setError(t("People admitted per ticket must be a whole number from 1 to 100."));
+      return;
+    }
     if (packages.length === 0 || packages.some((p) => !(p.price >= 0))) {
       setError(t("Add at least one package with a name and a price."));
       return;
@@ -232,6 +240,17 @@ export default function EventForm({ event, copyOf }) {
             <button type="button" aria-label={t("Remove package")} className="col-span-2 lg:col-span-1 max-lg:order-2 flex h-10 items-center justify-center text-ink-soft hover:text-bad cursor-pointer" onClick={() => setForm({ ...form, packages: form.packages.filter((_, idx) => idx !== i) })}>
               <XMarkIcon className="w-5 h-5" />
             </button>
+            {showsAdmits(p) ? (
+              <div className="col-span-12 max-lg:order-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+                <label htmlFor={`admits-${i}`} className="text-ink-soft">{t("People admitted per ticket")}</label>
+                <input id={`admits-${i}`} type="number" min="1" max="100" className="input !w-20" value={p.admits} placeholder="1" onChange={(e) => setPackage(i, "admits", e.target.value)} />
+                <span className="text-xs text-ink-soft">{t("A table or group ticket lets in this many people, one scan at a time. Leave it at 1 for a ticket for one person.")}</span>
+              </div>
+            ) : (
+              <div className="col-span-12 max-lg:order-3 -mt-1">
+                <button type="button" className="link text-xs cursor-pointer" onClick={() => setPackage(i, "showAdmits", true)}>{t("Admits more than one person?")}</button>
+              </div>
+            )}
             {unpayable(p.currency) && (
               <div className="col-span-12 max-lg:order-3 notice-warn text-xs py-1">
                 {t("No online payment method accepts {currency} on this installation", { currency: p.currency })}

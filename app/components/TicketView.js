@@ -13,6 +13,7 @@ import { ticketRef } from "@/app/lib/tickets";
 import { useT } from "@/app/lib/i18n/client";
 import { getSession, readError } from "@/app/lib/session";
 import { may } from "@/app/lib/rights";
+import AdmitPeople from "@/app/components/AdmitPeople";
 
 /** Opens a ticket by its code, or the number of a ticket sold before codes. */
 async function getTicket(key) {
@@ -58,6 +59,12 @@ function Stub({ ticket, event }) {
             <dt className="text-ink-soft">{t("Package")}</dt>
             <dd className="font-medium">{ticket.ticketPackage?.title} · {typeof ticket.ticketPackage?.price === "number" && t.num(ticket.ticketPackage.price)} {ticket.ticketPackage?.currency}</dd>
           </div>
+          {ticket.admits > 1 && (
+            <div>
+              <dt className="text-ink-soft">{t("Admits")}</dt>
+              <dd className="font-medium">{t("{entered} of {admits} people in", { entered: ticket.entered ?? 0, admits: ticket.admits })}</dd>
+            </div>
+          )}
           <div>
             <dt className="text-ink-soft">{t("Status")}</dt>
             <dd>
@@ -102,6 +109,19 @@ export default function TicketView({ id }) {
       .finally(() => setLoading(false));
   }, [id, t]);
 
+  /** A ticket for several people: lets in the number chosen, and shows how many are in now. */
+  function admitSome(people) {
+    setConsuming(true);
+    setError(null);
+    api.post(`/tickets/scan/${ticket.code || ticket.number}`, { people })
+      .then((res) => {
+        setTicket({ ...ticket, status: res.ticket.status, updatedAt: res.ticket.updatedAt, admits: res.entry.admits, entered: res.entry.entered });
+        setNotice(t.n(people, "{count} person admitted", "{count} people admitted"));
+      })
+      .catch((err) => setError(`${err.message || err}`))
+      .finally(() => setConsuming(false));
+  }
+
   function handleConsumeTicket() {
     setConsuming(true);
     setError(null);
@@ -143,7 +163,13 @@ export default function TicketView({ id }) {
               <p className="text-sm text-ink-soft text-center">{t("Show this QR code at the gate. A screenshot works too.")}</p>
             )}
 
-            {may(user, "scan") && ticket.status === "pending" && !showOnly && !confirming && (
+            {may(user, "scan") && ticket.status === "pending" && !showOnly && ticket.admits > 1 && (
+              <div className="card p-4">
+                <AdmitPeople key={ticket.entered} entry={{ admits: ticket.admits, entered: ticket.entered ?? 0, remaining: ticket.admits - (ticket.entered ?? 0) }} busy={consuming} onAdmit={admitSome} onCancel={() => router.push("/")} />
+              </div>
+            )}
+
+            {may(user, "scan") && ticket.status === "pending" && !showOnly && !(ticket.admits > 1) && !confirming && (
               <div className="flex gap-3">
                 <button type="button" onClick={() => setConfirming(true)} className="btn-primary flex-1" disabled={consuming}>
                   {t("Admit ticket")}
@@ -152,7 +178,7 @@ export default function TicketView({ id }) {
               </div>
             )}
 
-            {may(user, "scan") && ticket.status === "pending" && confirming && (
+            {may(user, "scan") && ticket.status === "pending" && !(ticket.admits > 1) && confirming && (
               <div className="card p-4 space-y-3">
                 <p className="text-sm">{t("Admit this ticket? It cannot be used again afterwards.")}</p>
                 <div className="flex gap-3">

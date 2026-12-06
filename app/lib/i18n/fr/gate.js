@@ -180,4 +180,17 @@ export default {
   "The zones have not been saved.": "Les zones n'ont pas été enregistrées.",
   "Save zones": "Enregistrer les zones",
   "Each role has its own colour. Say which zones its badge opens, separated by commas; this is printed on the badge and shown at the gate. A badge printed earlier keeps the zones it had until it is printed again.": "Chaque fonction a sa couleur. Indiquez les zones que son badge ouvre, séparées par des virgules ; elles sont imprimées sur le badge et affichées à l'entrée. Un badge déjà imprimé garde ses anciennes zones jusqu'à sa réimpression.",
+  // Billets qui admettent plusieurs personnes
+  "{entered} of {admits} are in": "{entered} sur {admits} sont entrées",
+  "{count} can still enter on this ticket.": ["{count} personne peut encore entrer avec ce billet.", "{count} personnes peuvent encore entrer avec ce billet."],
+  "How many are coming in now?": "Combien de personnes entrent maintenant ?",
+  "One fewer": "Une de moins",
+  "One more": "Une de plus",
+  "Admit {count} people": ["Faire entrer {count} personne", "Faire entrer {count} personnes"],
+  "{count} people admitted": ["{count} personne admise", "{count} personnes admises"],
+  "Not enough entries left": "Pas assez d'entrées restantes",
+  "{admitted} people in of {total} places": ["{admitted} personne entrée sur {total} place", "{admitted} personnes entrées sur {total} places"],
+  "{entered} of {admits} in, {left} left": "{entered} sur {admits} entrées, {left} restantes",
+  "{admits} of {admits} in: ticket used up": "{admits} sur {admits} entrées : billet épuisé",
+  "Ticket {code}": "Billet {code}",
 };

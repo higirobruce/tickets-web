@@ -32,7 +32,10 @@ export default function EventPackages({ event, byPackage }) {
                 const capped = typeof p.capacity === "number";
                 return (
                   <tr key={p._id}>
-                    <td className="font-medium">{p.title}</td>
+                    <td className="font-medium">
+                      {p.title}
+                      {p.admits > 1 && <span className="block text-xs font-normal text-muted">{t.n(p.admits, "Admits {count} person", "Admits {count} people")}</span>}
+                    </td>
                     <td className="num font-semibold">{priceText(p, t)}</td>
                     <td className="num">{capped ? t.num(p.capacity) : t("No limit")}</td>
                     <td className="num" title={capped ? t("Sold, given free, or being paid for") : t("Sold or given free")}>{t.num(capped ? p.sold : issued.get(p._id))}</td>

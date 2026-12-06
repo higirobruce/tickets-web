@@ -11,6 +11,7 @@ import { summary } from "@/app/lib/rights";
 import { useT } from "@/app/lib/i18n/client";
 import Avatar from "./Avatar";
 import RightsEditor from "./RightsEditor";
+import SetPassword from "./SetPassword";
 
 const CHIPS = 3;
 const nameOf = (person) => [person.firstName, person.lastName].filter(Boolean).join(" ") || person.email;
@@ -204,6 +205,7 @@ function PlatformPanel({ person, onSaved, onClose }) {
             </div>
           )}
           {note && <div role="status" className="notice-ok">{note}</div>}
+          <SetPassword path={`/users/${person._id}/password`} name={name} />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="min-w-0 flex-1 basis-52 text-xs text-muted">{active ? t("Signs them out and stops them logging in.") : t("Lets them log in again.")}</p>
             <button type="button" className={active ? "btn-ghost btn-sm !text-bad !ring-bad/40 hover:!bg-bad-soft" : "btn-primary btn-sm"} disabled={busy} onClick={setStatus}>{active ? t("Deactivate") : t("Activate")}</button>

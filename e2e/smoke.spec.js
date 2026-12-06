@@ -1019,3 +1019,146 @@ test("an invitation is sent in the language of the admin's page", async ({ page,
   await context.addCookies([{ name: "lang", value: "fr", url: baseURL }]);
   expect(await ask({ tab: /Utilisateurs/, add: "Ajouter un utilisateur", first: "Prénom", email: /^E-mail/, preset: "Assistance", send: /Ajouter et envoyer/ })).toBe("fr");
 });
+
+test("a ticket for several people: the gate chooses how many come in, and it is used up by the last", async ({ page, request }) => {
+  const { token, event } = await seed(request);
+  const auth = { Authorization: `Bearer ${token}` };
+  // The VIP package admits three people. One ticket of each kind is bought.
+  const set = await request.put(`${API}/events/${event._id}`, { headers: auth, data: { packages: event.packages.map((p) => (p.title === "VIP" ? { ...p, admits: 3 } : p)) } });
+  expect(set.ok()).toBeTruthy();
+  const buy = async (index) => {
+    const pay = await request.post(`${API}/payments/start`, { data: { provider: "mock", eventId: event._id, packageId: event.packages[index]._id, quantity: 1, phone: "79000111" } });
+    expect(pay.ok()).toBeTruthy();
+    const code = (await pay.json()).tickets[0].code;
+    return `${code.slice(0, 4)}-${code.slice(4)}`;
+  };
+  const table = await buy(1);
+  const single = await buy(0);
+
+  const staffEmail = `table-${suffix}@example.com`;
+  expect((await request.post(`${API}/users/staff`, { headers: auth, data: { firstName: "Gate", email: staffEmail, password: "gate-pass-1", events: [event._id] } })).ok()).toBeTruthy();
+  await openGates(event);
+  await page.goto("/scan");
+  await page.getByLabel("Your username").fill(staffEmail);
+  await page.getByLabel("Password").fill("gate-pass-1");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Scanning for")).toBeVisible();
+  const scan = async (code) => {
+    await page.getByLabel("Ticket code").fill(code);
+    await page.getByRole("button", { name: "Admit" }).click();
+  };
+
+  // A ticket for one person is admitted at once, as before
+  await scan(single);
+  await expect(page.getByText(`Admit ticket ${single}`).first()).toBeVisible();
+
+  // The table asks how many; nothing is let in until the gate says
+  await scan(table);
+  const choose = page.getByText("0 of 3 are in");
+  await expect(choose).toBeVisible();
+  await expect(page.getByText("3 can still enter on this ticket.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "One fewer" })).toBeDisabled();
+  await page.getByRole("button", { name: "One more" }).click();
+  await expect(page.getByRole("button", { name: "Admit 2 people" })).toBeVisible();
+  await page.getByRole("button", { name: "Admit 2 people" }).click();
+  await expect(page.getByText("2 people admitted").first()).toBeVisible();
+  await expect(page.getByText(/2 of 3 in, 1 left/).first()).toBeVisible();
+  await expect(page.getByText("3 people in of 4 places")).toBeVisible();
+
+  // Cancelling lets nobody in; the last person uses the ticket up
+  await page.getByRole("status").filter({ hasText: "2 people admitted" }).click();
+  await scan(table);
+  await expect(page.getByText("2 of 3 are in")).toBeVisible();
+  await expect(page.getByRole("button", { name: "One more" })).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("2 of 3 are in")).toHaveCount(0);
+  await scan(table);
+  await page.getByRole("button", { name: "Admit 1 person" }).click();
+  await expect(page.getByText(/3 of 3 in: ticket used up/).first()).toBeVisible();
+
+  await page.getByRole("status").filter({ hasText: "1 person admitted" }).click();
+  await scan(table);
+  await expect(page.getByText("Already used").first()).toBeVisible();
+
+  // The buyer's page and the public check both say how many came in
+  await page.goto(`/tickets/${table.replace("-", "")}?showOnly=1`);
+  await expect(page.getByText("3 of 3 people in")).toBeVisible();
+});
+
+test("an organiser gives a gate account a new password, shown once, and the old one stops working", async ({ page, request }) => {
+  const { token, organiser } = await seed(request);
+  const auth = { Authorization: `Bearer ${token}` };
+  const email = `reset-${suffix}@example.com`;
+  expect((await request.post(`${API}/users/staff`, { headers: auth, data: { firstName: "Rita", email, password: "gate-pass-1", events: [] } })).ok()).toBeTruthy();
+  const loginAs = (password) => request.post(`${API}/users/login`, { data: { username: email, password } });
+  const sessionBefore = (await (await loginAs("gate-pass-1")).json()).token;
+  // Logins are stamped to the second, and so is the change
+  await new Promise((r) => setTimeout(r, 1100));
+
+  await page.goto("/organiser/staff");
+  await page.getByLabel("Your username").fill(organiser.email);
+  await page.getByLabel("Password").fill(organiser.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("article", { name: email }).getByRole("button", { name: "Manage Rita" }).click();
+  const panel = page.getByRole("dialog", { name: "Rita" });
+  await panel.getByRole("button", { name: "Set password" }).click();
+  const dialog = page.getByRole("dialog", { name: "New password for Rita" });
+
+  // A short one is refused before it is sent
+  await dialog.getByRole("radio", { name: /I will type one/ }).check();
+  await dialog.getByLabel("New password").fill("abc");
+  await dialog.getByRole("button", { name: "Set password" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("at least 6 characters");
+  expect((await loginAs("gate-pass-1")).ok()).toBeTruthy();
+
+  // One made for them is shown, once
+  await dialog.getByRole("radio", { name: /Make one for me/ }).check();
+  await dialog.getByRole("button", { name: "Set password" }).click();
+  const shown = await dialog.locator("code").textContent();
+  expect(shown).toMatch(/^[a-km-z2-9]{4}-[a-km-z2-9]{4}-[a-km-z2-9]{4}$/);
+  await expect(dialog).toContainText("not sent to them");
+  expect((await loginAs("gate-pass-1")).status()).toBe(401);
+  expect((await loginAs(shown)).ok()).toBeTruthy();
+  // Their earlier login ended
+  expect((await request.get(`${API}/users/me`, { headers: { Authorization: `Bearer ${sessionBefore}` } })).status()).toBe(401);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Opening it again shows no trace of the password
+  await panel.getByRole("button", { name: "Set password" }).click();
+  await expect(page.getByRole("dialog", { name: "New password for Rita" }).locator("code")).toHaveCount(0);
+});
+
+test("a package that admits several people is set on the form, and kept when saved again", async ({ page, request }) => {
+  const { event, organiser } = await seed(request);
+  await page.goto(`/organiser/events/${event.slug}/edit`);
+  await page.getByLabel("Your username").fill(organiser.email);
+  await page.getByLabel("Password").fill(organiser.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Ticket packages" })).toBeVisible();
+  // Off by default: one link, no extra field in the way
+  await expect(page.getByLabel("People admitted per ticket")).toHaveCount(0);
+  await page.getByRole("button", { name: "Admits more than one person?" }).last().click();
+  await page.getByLabel("People admitted per ticket").fill("8");
+  const [saving] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/events/")),
+    page.getByRole("button", { name: "Save changes" }).click(),
+  ]);
+  expect(saving.ok()).toBeTruthy();
+  const stored = async () => (await (await request.get(`${API}/events/${event._id}`)).json()).packages.map((p) => p.admits ?? null);
+  expect(await stored()).toEqual([null, 8]);
+
+  // Saving the form again without touching it keeps the number
+  await page.goto(`/organiser/events/${event.slug}/edit`);
+  await expect(page.getByLabel("People admitted per ticket")).toHaveValue("8");
+  await page.getByLabel("Package name").first().fill("Regular entry");
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/events/")),
+    page.getByRole("button", { name: "Save changes" }).click(),
+  ]);
+  expect(await stored()).toEqual([null, 8]);
+
+  // And the packages table says it
+  await page.goto(`/organiser/events/${event.slug}?tab=packages`);
+  await expect(page.getByText("Admits 8 people")).toBeVisible();
+});

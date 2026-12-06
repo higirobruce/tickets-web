@@ -18,6 +18,7 @@ import { beep, enableSound } from "../lib/beep";
 import { api } from "../lib/api";
 import { getSession, onSessionChange } from "../lib/session";
 import NoAccess from "../components/NoAccess";
+import AdmitPeople from "../components/AdmitPeople";
 import { may } from "../lib/rights";
 
 const SOON_MS = 24 * 60 * 60 * 1000;
@@ -44,6 +45,7 @@ const REFUSALS = {
   revoked: msg("Badge revoked"),
   "other-event": msg("Wrong event"),
   "not-assigned": msg("Not your event"),
+  "too-many": msg("Not enough entries left"),
   early: msg("Entry not open yet"),
   ended: msg("Event ended"),
   cancelled: msg("Event cancelled"),
@@ -106,18 +108,24 @@ function Choose({ events, onChoose }) {
   );
 }
 
+/** Tickets admitted of tickets sold; for an event with tickets that admit several people, people in of places. */
 function Counter({ count }) {
   const t = useT();
   if (!count) return <div className="h-5" aria-hidden="true" />;
-  const share = count.total ? Math.min(100, Math.round((count.admitted / count.total) * 100)) : 0;
+  const people = count.seats !== undefined;
+  const done = people ? count.entered : count.admitted;
+  const of = people ? count.seats : count.total;
+  const share = of ? Math.min(100, Math.round((done / of) * 100)) : 0;
   return (
     <div className="space-y-1.5">
       <p className="text-sm">
-        {count.total
-          ? t.n(count.total, "{admitted} admitted of {total} ticket", "{admitted} admitted of {total} tickets", { admitted: <strong className="tabular-nums">{t.num(count.admitted)}</strong>, total: t.num(count.total) })
+        {of
+          ? people
+            ? t.n(of, "{admitted} people in of {total} place", "{admitted} people in of {total} places", { admitted: <strong className="tabular-nums">{t.num(done)}</strong>, total: t.num(of) })
+            : t.n(of, "{admitted} admitted of {total} ticket", "{admitted} admitted of {total} tickets", { admitted: <strong className="tabular-nums">{t.num(done)}</strong>, total: t.num(of) })
           : t("No tickets sold yet")}
       </p>
-      <div role="progressbar" aria-label={t("Admitted")} aria-valuemin={0} aria-valuemax={count.total} aria-valuenow={count.admitted} className="h-2 rounded-full bg-mist overflow-hidden">
+      <div role="progressbar" aria-label={t("Admitted")} aria-valuemin={0} aria-valuemax={of} aria-valuenow={done} className="h-2 rounded-full bg-mist overflow-hidden">
         <div className="h-full bg-ok transition-[width]" style={{ width: `${share}%` }} />
       </div>
     </div>
@@ -137,6 +145,7 @@ export default function ScanPage() {
   const [result, setResult] = useState(null); // { kind, title, detail }
   const [manual, setManual] = useState("");
   const [busy, setBusy] = useState(false);
+  const [choice, setChoice] = useState(null); // a ticket that admits several people, waiting for how many
   const [log, setLog] = useState([]);
   const [sound, setSound] = useState(false);
   const [error, setError] = useState(null);
@@ -179,6 +188,7 @@ export default function ScanPage() {
   useEffect(() => {
     setCount(null);
     setLog([]);
+    setChoice(null);
     loadCount();
     const timer = setInterval(loadCount, COUNT_EVERY_MS);
     return () => clearInterval(timer);
@@ -215,7 +225,7 @@ export default function ScanPage() {
   }
 
   async function admit(code) {
-    if (busy || !chosen) return;
+    if (busy || choice || !chosen) return;
     setBusy(true);
     clearTimeout(clearTimer.current);
     if (looksLikeBadge(code)) {
@@ -230,10 +240,38 @@ export default function ScanPage() {
       return;
     }
     try {
-      const res = await api.post(`/tickets/scan/${encodeURIComponent(code)}?event=${chosen}`);
-      setCount((c) => (c ? { ...c, admitted: c.admitted + 1 } : c));
+      // Asking first: a ticket for one person is admitted at once, as ever; one for several comes back for a number.
+      const res = await api.post(`/tickets/scan/${encodeURIComponent(code)}?event=${chosen}`, { ask: true });
+      if (res.choose) {
+        setChoice({ code, entry: res.entry, ticket: res.ticket });
+        return;
+      }
+      setCount((c) => (c ? { ...c, admitted: c.admitted + 1, ...(c.seats !== undefined && { entered: c.entered + 1 }) } : c));
       show({ kind: "ok", title: t("Admit ticket {code}", { code: <span className="whitespace-nowrap">{ticketRef(res.ticket)}</span> }), detail: `${res.ticket.ticketPackage?.title || ""} · ${res.event?.title || ""}` });
     } catch (err) {
+      show(refusal(t, err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Lets the number chosen in, on the ticket that was scanned. */
+  async function admitGroup(people) {
+    setBusy(true);
+    try {
+      const res = await api.post(`/tickets/scan/${encodeURIComponent(choice.code)}?event=${chosen}`, { people });
+      setChoice(null);
+      setCount((c) => (c && c.seats !== undefined ? { ...c, entered: c.entered + people, admitted: c.admitted + (res.entry.remaining === 0 ? 1 : 0) } : c));
+      loadCount();
+      const { admits, entered, remaining } = res.entry;
+      const where = [ticketRef(res.ticket), res.ticket.ticketPackage?.title].filter(Boolean).join(" · ");
+      show({
+        kind: "ok",
+        title: t.n(people, "{count} person admitted", "{count} people admitted"),
+        detail: `${where} · ${remaining ? t("{entered} of {admits} in, {left} left", { entered, admits, left: remaining }) : t("{admits} of {admits} in: ticket used up", { admits })}`,
+      });
+    } catch (err) {
+      setChoice(null);
       show(refusal(t, err));
     } finally {
       setBusy(false);
@@ -302,7 +340,15 @@ export default function ScanPage() {
             </label>
           </section>
 
-          <QrScanner onCode={admit} paused={Boolean(result)}>
+          <QrScanner onCode={admit} paused={Boolean(result) || Boolean(choice)}>
+            {choice && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-night/85 p-3">
+                <div className="card w-full max-w-xs space-y-3 p-4">
+                  <div className="text-xs text-ink-soft">{t("Ticket {code}", { code: ticketRef(choice.ticket) })}{choice.ticket.ticketPackage?.title ? ` · ${choice.ticket.ticketPackage.title}` : ""}</div>
+                  <AdmitPeople entry={choice.entry} busy={busy} onAdmit={admitGroup} onCancel={() => setChoice(null)} />
+                </div>
+              </div>
+            )}
             {result && (
               <div
                 role="status"
@@ -346,7 +392,7 @@ export default function ScanPage() {
               value={manual}
               onChange={(e) => setManual(e.target.value)}
             />
-            <button type="submit" className="btn-secondary" disabled={busy}>{t("Admit")}</button>
+            <button type="submit" className="btn-secondary" disabled={busy || Boolean(choice)}>{t("Admit")}</button>
           </form>
 
           {log.length > 0 && (

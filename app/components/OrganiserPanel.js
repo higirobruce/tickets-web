@@ -8,6 +8,7 @@ import useCountries from "@/app/hooks/useCountries";
 import usePhoneInput from "@/app/hooks/usePhoneInput";
 import { useT } from "@/app/lib/i18n/client";
 import { deactivationWarning, nameOf, revenueText, STATUS, statusOf } from "@/app/lib/organisers";
+import SetPassword from "@/app/components/team/SetPassword";
 
 function Figure({ label, value }) {
   return (
@@ -20,8 +21,8 @@ function Figure({ label, value }) {
 
 /**
  * One organiser, beside the list: their figures, their details to correct, and whether they may log in.
- * Passwords and roles are handled elsewhere. `manages` allows changes at all; `contact` the email and phone
- * too, which a password can be reset through, so they stay with full admins.
+ * Roles are handled elsewhere. `manages` allows changes at all; `contact` the email and phone too, and giving
+ * a new password, which they can be reset through, so they stay with full admins.
  */
 export default function OrganiserPanel({ account, onClose, onSaved, onStatus, manages = true, contact = true, money = true }) {
   const t = useT();
@@ -154,6 +155,7 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus, ma
 
         {manages && <section aria-label={t("Account")} className="space-y-3">
           <h3 className="font-semibold text-[15px]">{t("Account")}</h3>
+          {contact && <SetPassword path={`/users/${account._id}/password`} name={name} />}
           {status !== "active" && (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="min-w-0 flex-1 basis-52 text-xs text-muted">{status === "pending" ? t("Waiting for approval: they cannot log in yet.") : t("They cannot log in, and their events are off sale.")}</p>

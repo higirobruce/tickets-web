@@ -313,4 +313,9 @@ export default {
   "Send to this address": "Envoyer à cette adresse",
   "Send email again": "Renvoyer l'e-mail",
   "Building the message...": "Préparation du message...",
+  "People admitted per ticket must be a whole number from 1 to 100.": "Le nombre de personnes admises par billet doit être un nombre entier de 1 à 100.",
+  "People admitted per ticket": "Personnes admises par billet",
+  "A table or group ticket lets in this many people, one scan at a time. Leave it at 1 for a ticket for one person.": "Un billet de table ou de groupe fait entrer autant de personnes, un scan à la fois. Laissez 1 pour un billet pour une seule personne.",
+  "Admits more than one person?": "Admet plus d'une personne ?",
+  "Admits {count} people": ["Admet {count} personne", "Admet {count} personnes"],
 };

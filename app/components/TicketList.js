@@ -5,7 +5,7 @@ import { EyeIcon } from "@heroicons/react/24/outline";
 import { ticketStatus } from "../lib/events";
 import { msg } from "../lib/i18n/core";
 import { useT } from "../lib/i18n/client";
-import { ticketPath, ticketRef } from "../lib/tickets";
+import { entryOf, ticketPath, ticketRef } from "../lib/tickets";
 import useListControls from "../hooks/useListControls";
 import useServerList from "../hooks/useServerList";
 import { FilterField, PerPage, SearchField } from "./ListTools";
@@ -31,6 +31,18 @@ const STATUSES = [
  * free tickets. Complimentary tickets that are not used can be ticked and printed; the ticks stay while
  * paging and searching. `refreshedAt` is when the dashboard last refreshed; the list reloads with it.
  */
+/** Used or not; a ticket that admits several people and is part way through says how many are in. */
+function StatusChip({ ticket, event }) {
+  const t = useT();
+  const { admits, entered } = entryOf(ticket, event);
+  if (admits > 1 && ticket.status !== "consumed" && entered > 0) return <span className="chip-muted">{t("{entered} of {admits} in", { entered, admits })}</span>;
+  return (
+    <span className={ticket.status === "consumed" ? "chip-ok" : "chip-muted"}>
+      {ticket.status === "consumed" ? t("Checked in") : ticket.status === "pending" ? t("Not used") : t(ticketStatus(ticket.status).label)}
+    </span>
+  );
+}
+
 export default function TicketList({ event, refreshedAt }) {
   const t = useT();
   const list = useListControls();
@@ -126,9 +138,7 @@ export default function TicketList({ event, refreshedAt }) {
                     </td>
                     {money && <td className="num">{ticket.complimentary ? t("Free") : paidAmount(ticket) ? `${t.num(paidAmount(ticket))} ${ticket.payment?.currency ?? ""}`.trim() : "—"}</td>}
                     <td>
-                      <span className={ticket.status === "consumed" ? "chip-ok" : "chip-muted"}>
-                        {ticket.status === "consumed" ? t("Checked in") : ticket.status === "pending" ? t("Not used") : t(ticketStatus(ticket.status).label)}
-                      </span>
+                      <StatusChip ticket={ticket} event={event} />
                     </td>
                     <td className="nowrap text-ink-soft">{t.date(ticket.createdAt, "D MMM, HH:mm")}</td>
                     <td className="text-center">

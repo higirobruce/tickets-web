@@ -9,6 +9,7 @@ import usePhoneInput from "@/app/hooks/usePhoneInput";
 import { validEmail } from "@/app/lib/email";
 import { DeskAccess, EventAccess, ROLES } from "./access";
 import Avatar from "./Avatar";
+import SetPassword from "./SetPassword";
 import { useT } from "@/app/lib/i18n/client";
 
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
@@ -182,6 +183,7 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
             <EventAccess events={open} had={had} value={access} onChange={setAccess} scope={scope} />
           </Section>
           <Section title={t("Account")}>
+            <SetPassword path={`/users/staff/${member._id}/password`} name={name} />
             {isAdmin && (
               <AccountAction title={active ? t("Deactivate") : t("Activate")} text={active ? t("Signs them out and stops them logging in.") : t("Lets them log in again.")}>
                 <button type="button" className="btn-ghost btn-sm" disabled={busy} onClick={() => setAsking("status")}>{active ? t("Deactivate") : t("Activate")}</button>
