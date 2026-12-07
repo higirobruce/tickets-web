@@ -189,7 +189,7 @@ export default {
   "Admit {count} people": ["Faire entrer {count} personne", "Faire entrer {count} personnes"],
   "{count} people admitted": ["{count} personne admise", "{count} personnes admises"],
   "Not enough entries left": "Pas assez d'entrées restantes",
-  "{admitted} people in of {total} places": ["{admitted} personne entrée sur {total} place", "{admitted} personnes entrées sur {total} places"],
+  "People in: {admitted} of {total}": "Personnes entrées : {admitted} sur {total}",
   "{entered} of {admits} in, {left} left": "{entered} sur {admits} entrées, {left} restantes",
   "{admits} of {admits} in: ticket used up": "{admits} sur {admits} entrées : billet épuisé",
   "Ticket {code}": "Billet {code}",

@@ -140,6 +140,9 @@ export default {
   "Share of tickets checked in": "Part des billets scannés à l'entrée",
   "Not yet used": "Pas encore utilisés",
   "Expected at the gate": "Attendus à l'entrée",
+  "Share of people checked in": "Part des personnes entrées",
+  "People, counting every seat": "Personnes, en comptant chaque place",
+  "People expected at the gate": "Personnes attendues à l'entrée",
 
   // Gate staff of an event
   "Take {name} off this event?": "Retirer {name} de cet événement ?",

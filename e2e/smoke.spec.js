@@ -1020,8 +1020,8 @@ test("an invitation is sent in the language of the admin's page", async ({ page,
   expect(await ask({ tab: /Utilisateurs/, add: "Ajouter un utilisateur", first: "Prénom", email: /^E-mail/, preset: "Assistance", send: /Ajouter et envoyer/ })).toBe("fr");
 });
 
-test("a ticket for several people: the gate chooses how many come in, and it is used up by the last", async ({ page, request }) => {
-  const { token, event } = await seed(request);
+test("a ticket for several people: the gate chooses how many come in, and it is used up by the last", async ({ page, request, browser }) => {
+  const { token, event, organiser } = await seed(request);
   const auth = { Authorization: `Bearer ${token}` };
   // The VIP package admits three people. One ticket of each kind is bought.
   const set = await request.put(`${API}/events/${event._id}`, { headers: auth, data: { packages: event.packages.map((p) => (p.title === "VIP" ? { ...p, admits: 3 } : p)) } });
@@ -1063,7 +1063,7 @@ test("a ticket for several people: the gate chooses how many come in, and it is 
   await page.getByRole("button", { name: "Admit 2 people" }).click();
   await expect(page.getByText("2 people admitted").first()).toBeVisible();
   await expect(page.getByText(/2 of 3 in, 1 left/).first()).toBeVisible();
-  await expect(page.getByText("3 people in of 4 places")).toBeVisible();
+  await expect(page.getByText("People in: 3 of 4")).toBeVisible();
 
   // Cancelling lets nobody in; the last person uses the ticket up
   await page.getByRole("status").filter({ hasText: "2 people admitted" }).click();
@@ -1083,6 +1083,16 @@ test("a ticket for several people: the gate chooses how many come in, and it is 
   // The buyer's page and the public check both say how many came in
   await page.goto(`/tickets/${table.replace("-", "")}?showOnly=1`);
   await expect(page.getByText("3 of 3 people in")).toBeVisible();
+
+  // The organiser's dashboard counts the people who came in, not the tickets
+  const desk = await (await browser.newContext()).newPage();
+  await desk.goto(`/organiser/events/${event.slug}`);
+  await desk.getByLabel("Your username").fill(organiser.email);
+  await desk.getByLabel("Password").fill(organiser.password);
+  await desk.getByRole("button", { name: "Sign in" }).click();
+  await expect(desk.getByRole("group", { name: "Checked in", exact: true })).toContainText("4 / 4");
+  await expect(desk.getByRole("group", { name: "Checked in", exact: true })).toContainText("People, counting every seat");
+  await expect(desk.getByRole("group", { name: "Not yet used", exact: true }).getByText("0", { exact: true })).toBeVisible();
 });
 
 test("an organiser gives a gate account a new password, shown once, and the old one stops working", async ({ page, request }) => {

@@ -121,7 +121,7 @@ function Counter({ count }) {
       <p className="text-sm">
         {of
           ? people
-            ? t.n(of, "{admitted} people in of {total} place", "{admitted} people in of {total} places", { admitted: <strong className="tabular-nums">{t.num(done)}</strong>, total: t.num(of) })
+            ? t("People in: {admitted} of {total}", { admitted: <strong className="tabular-nums">{t.num(done)}</strong>, total: t.num(of) })
             : t.n(of, "{admitted} admitted of {total} ticket", "{admitted} admitted of {total} tickets", { admitted: <strong className="tabular-nums">{t.num(done)}</strong>, total: t.num(of) })
           : t("No tickets sold yet")}
       </p>

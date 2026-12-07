@@ -13,7 +13,7 @@ export function packageRows(event, byPackage) {
     const currency = pkg.currency || "BIF";
     const found = figures.get(key(pkg.title, currency));
     figures.delete(key(pkg.title, currency));
-    return { id: pkg._id, title: pkg.title, currency, places: pkg.capacity, paid: 0, complimentary: 0, consumed: 0, revenue: 0, ...(found && { paid: found.paid, complimentary: found.complimentary, consumed: found.consumed, revenue: found.revenue }) };
+    return { id: pkg._id, title: pkg.title, currency, places: pkg.capacity, paid: 0, complimentary: 0, consumed: 0, revenue: 0, ...(found && { paid: found.paid, complimentary: found.complimentary, consumed: found.consumed, revenue: found.revenue, ...(typeof found.seats === "number" && { seats: found.seats, entered: found.entered }) }) };
   });
   return [...rows, ...[...figures.values()].map((p) => ({ ...p, id: key(p.title, p.currency), places: undefined }))];
 }
@@ -83,7 +83,11 @@ export default function EventOverview({ event, totals, byPackage }) {
   const money = totals.revenue !== undefined;
   const revenue = totals.revenue || [];
   const rows = packageRows(event, byPackage);
-  const checked = totals.tickets > 0 ? Math.round((totals.consumed / totals.tickets) * 100) : 0;
+  // With tickets that admit several people the server also counts people, and then people are what is shown.
+  const people = typeof totals.seats === "number";
+  const inCount = people ? totals.entered : totals.consumed;
+  const inOf = people ? totals.seats : totals.tickets;
+  const checked = inOf > 0 ? Math.round((inCount / inOf) * 100) : 0;
 
   return (
     <div className="space-y-5">
@@ -103,12 +107,12 @@ export default function EventOverview({ event, totals, byPackage }) {
             />
           ))
         )}
-        <Tile label={t("Checked in")} value={<><span>{t.num(totals.consumed)}</span> <span className="text-[15px] font-medium text-ink-soft">/ {t.num(totals.tickets)}</span></>}>
-          <div role="progressbar" aria-label={t("Share of tickets checked in")} aria-valuenow={checked} aria-valuemin={0} aria-valuemax={100} className="mt-1 h-1.5 overflow-hidden rounded-full bg-hair">
+        <Tile label={t("Checked in")} value={<><span>{t.num(inCount)}</span> <span className="text-[15px] font-medium text-ink-soft">/ {t.num(inOf)}</span></>} hint={people ? t("People, counting every seat") : undefined}>
+          <div role="progressbar" aria-label={people ? t("Share of people checked in") : t("Share of tickets checked in")} aria-valuenow={checked} aria-valuemin={0} aria-valuemax={100} className="mt-1 h-1.5 overflow-hidden rounded-full bg-hair">
             <div className="h-full bg-brand" style={{ width: `${checked}%` }} />
           </div>
         </Tile>
-        <Tile label={t("Not yet used")} value={t.num(totals.pending)} hint={t("Expected at the gate")} />
+        <Tile label={t("Not yet used")} value={t.num(people ? totals.seats - totals.entered : totals.pending)} hint={people ? t("People expected at the gate") : t("Expected at the gate")} />
       </div>
 
       {rows.length > 0 && (
@@ -136,7 +140,7 @@ export default function EventOverview({ event, totals, byPackage }) {
                     <td className="num">{typeof r.places === "number" ? t.num(r.places) : "—"}</td>
                     <td className="num">{t.num(r.paid)}</td>
                     <td className="num">{t.num(r.complimentary)}</td>
-                    <td className="num">{t.num(r.consumed)}</td>
+                    <td className="num">{typeof r.seats === "number" ? <>{t.num(r.entered)} <span className="text-ink-soft">/ {t.num(r.seats)}</span></> : t.num(r.consumed)}</td>
                     {money && <td className="num font-semibold">{t.num(r.revenue)} {r.currency}</td>}
                   </tr>
                 ))}
