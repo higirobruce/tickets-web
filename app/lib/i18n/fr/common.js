@@ -188,7 +188,8 @@ export default {
   "Enter the 8-digit phone number after +257, starting with 6 or 7.": "Saisissez le numéro à 8 chiffres après +257, commençant par 6 ou 7.",
   "8 digits starting with 6 or 7": "8 chiffres commençant par 6 ou 7",
   "9 digits starting with 7": "9 chiffres commençant par 7",
-  "6 to 12 digits": "6 à 12 chiffres",
+  "6 to 12 digits, not starting with 0": "6 à 12 chiffres, sans 0 au début",
+  "That country code is not recognised. Type + and the country code, or pick the country.": "Ce code de pays n'est pas reconnu. Tapez + et le code du pays, ou choisissez le pays.",
   "Did you mean {email}?": "Vouliez-vous dire {email} ?",
   "That email address does not look right.": "Cette adresse e-mail semble incorrecte.",
 

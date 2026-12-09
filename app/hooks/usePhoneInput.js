@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { countryHint, isMobileIn, readNumber } from "../lib/phone";
+import { countryHint, isMobileIn, noRoute, readNumber } from "../lib/phone";
 import { useT } from "../lib/i18n/client";
 
 /**
@@ -30,7 +30,7 @@ export default function usePhoneInput(countries, defaultCode = "257", initial = 
   function problem() {
     if (!value.trim()) return null;
     const typed = read();
-    if (!typed.code) return t("There is no SMS route for that country. Available: {countries}.", { countries: countries.map((c) => `+${c}`).join(", ") });
+    if (!typed.code) return noRoute(t, countries);
     if (!isMobileIn(typed.code, typed.local)) return t("Enter the phone number after +{code}: {hint}.", { code: typed.code, hint: t(countryHint(typed.code)) });
     return null;
   }

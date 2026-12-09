@@ -7,7 +7,7 @@ import { may } from "../lib/rights";
 import { api } from "../lib/api";
 import { validEmail } from "../lib/email";
 import PhoneField from "./PhoneField";
-import { countryHint, countryName, countryOf, isMobileIn, readNumber } from "../lib/phone";
+import { countryHint, countryOf, isMobileIn, noRoute, readNumber } from "../lib/phone";
 import { msg } from "../lib/i18n/core";
 import { useT } from "../lib/i18n/client";
 
@@ -132,7 +132,7 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
     setSentNote(null);
     const read = readNumber(other, code, countries);
     if (other.trim()) {
-      if (!read.code) return setError(t("There is no SMS route for that country. Available: {countries}.", { countries: countries.map((c) => `+${c} ${countryName(c)}`).join(", ") }));
+      if (!read.code) return setError(noRoute(t, countries));
       if (!isMobileIn(read.code, read.local)) return setError(t("Enter the phone number after +{code}: {hint}.", { code: read.code, hint: t(countryHint(read.code)) }));
     }
     if (!other.trim() && !data.to) return setError(t("This ticket has no phone number. Enter one to send the SMS to."));
