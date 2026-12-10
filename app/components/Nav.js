@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Bars3Icon, ViewfinderCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { clearSession, getSession, onSessionChange, refreshRights } from "../lib/session";
-import { can, isPlatform } from "../lib/rights";
+import { can, isPlatform, may } from "../lib/rights";
 import Logo from "./Logo";
 import AccountMenu, { AccountSection } from "./AccountMenu";
 import LanguageSwitch from "./LanguageSwitch";
@@ -31,6 +31,7 @@ function menuFor(user) {
   if (user.role === "agent") return { links: [{ href: "/agent", label: msg("Merchant payments") }] };
   const events = { href: "/organiser", label: msg("Events"), exact: true, also: ["/organiser/events"] };
   const team = { href: "/organiser/staff", label: msg("Team") };
+  if (user.role === "member") return { links: [may(user, "events.view") && events, may(user, "team.view") && team].filter(Boolean), scan: may(user, "scan") };
   if (!isPlatform(user)) return { links: [events, team], scan: true };
   const payments = can(user, "payments.view");
   return {
@@ -58,7 +59,7 @@ function layoutFor(user, french) {
   const xl = { row: "hidden xl:flex", toggle: "xl:hidden" };
   if (!user) return french ? md : sm;
   if (isPlatform(user)) return french ? xl : lg;
-  return french && user.role === "organiser" ? lg : md;
+  return french && (user.role === "organiser" || user.role === "member") ? lg : md;
 }
 
 /** Site navigation: brand, the account's links and menu, with a disclosure menu on narrow screens. */

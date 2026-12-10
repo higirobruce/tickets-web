@@ -294,7 +294,7 @@ export default function ScanPage() {
       </AuthShell>
     );
   }
-  if (user.role === "platform" && !may(user, "scan")) return <NoAccess user={user} />;
+  if ((user.role === "platform" || user.role === "member") && !may(user, "scan")) return <NoAccess user={user} />;
   if (user.role === "agent") {
     return (
       <Message title={t("Agents confirm payments")} text={t("Scanning tickets is for gate staff, organisers and admins.")}>

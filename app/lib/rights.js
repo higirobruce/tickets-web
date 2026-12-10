@@ -12,8 +12,11 @@ export const isPlatform = (user) => isFullAdmin(user) || user?.role === "platfor
 /** For what only the platform's own people have: full admins hold every right, platform users theirs. */
 export const can = (user, right) => isFullAdmin(user) || (user?.role === "platform" && Boolean(user.rights?.includes(right)));
 
-/** For screens organisers share: only a platform user is held to a list of rights. */
-export const may = (user, right) => Boolean(user) && (user.role !== "platform" || Boolean(user.rights?.includes(right)));
+/** Works for one organiser, with the rights that organiser gave. */
+export const isMember = (user) => user?.role === "member";
+
+/** For screens organisers share: only a platform user, or an organiser's member, is held to a list of rights. */
+export const may = (user, right) => Boolean(user) && (!(user.role === "platform" || user.role === "member") || Boolean(user.rights?.includes(right)));
 
 /** The areas given as no access, view or manage. */
 export const AREAS = [
@@ -33,6 +36,17 @@ export const SWITCHES = [
   { id: "desk", name: msg("Confirm merchant payments"), hint: msg("Confirming a payment issues its tickets") },
   { id: "scan", name: msg("Scan tickets at the gate"), hint: msg("Admit tickets and staff badges") },
 ];
+
+/** What an organiser can give their own people: their events and gate staff only. */
+export const MEMBER_AREAS = [
+  AREAS[1],
+  AREAS[2],
+  { id: "team", name: msg("Gate staff"), view: msg("See the list"), manage: msg("Add, edit and remove gate staff. They also need the scanning switch.") },
+];
+export const MEMBER_SWITCHES = SWITCHES.filter((s) => ["revenue", "complimentary", "messages", "scan"].includes(s.id));
+
+/** What an area or a switch is called depends on who it is given to. */
+export const optionsFor = (kind) => (kind === "member" ? { areas: MEMBER_AREAS, switches: MEMBER_SWITCHES } : { areas: AREAS, switches: SWITCHES });
 
 /** What a right is no use without, as the server has it. */
 const NEEDS = {
@@ -71,10 +85,18 @@ export const PRESETS = [
   { id: "events", name: msg("Event manager"), rights: ["events.view", "events.manage", "attendees.view", "team.view", "team.manage", "scan", "complimentary", "messages"] },
 ];
 
-/** A person's rights in a few words: "Events: view", "See revenue figures". */
-export function summary(t, rights) {
+/** Starting points for an organiser's own people. */
+export const MEMBER_PRESETS = [
+  { id: "view", name: msg("View only"), rights: ["events.view", "attendees.view"] },
+  { id: "events", name: msg("Event manager"), rights: ["events.view", "events.manage", "attendees.view", "attendees.manage", "complimentary", "messages"] },
+  { id: "gate", name: msg("Gate supervisor"), rights: ["events.view", "scan", "team.view", "team.manage"] },
+];
+
+/** A person's rights in a few words: "Events: view", "See revenue figures". `kind` is "member" for an organiser's own people. */
+export function summary(t, rights, kind) {
+  const { areas, switches } = optionsFor(kind);
   return [
-    ...AREAS.filter((a) => levelOf(rights, a.id) !== "none").map((a) => t(levelOf(rights, a.id) === "manage" ? msg("{area}: manage") : msg("{area}: view"), { area: t(a.name) })),
-    ...SWITCHES.filter((s) => rights.includes(s.id)).map((s) => t(s.name)),
+    ...areas.filter((a) => levelOf(rights, a.id) !== "none").map((a) => t(levelOf(rights, a.id) === "manage" ? msg("{area}: manage") : msg("{area}: view"), { area: t(a.name) })),
+    ...switches.filter((s) => rights.includes(s.id)).map((s) => t(s.name)),
   ];
 }

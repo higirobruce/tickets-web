@@ -271,6 +271,18 @@ export default {
   "This page is for agents who confirm merchant code payments.": "Cette page est réservée aux agents qui confirment les paiements par code marchand.",
   "Back to events": "Retour aux événements",
   "Removed account": "Compte supprimé",
+  // An organiser's own users
+  "User": "Utilisateur",
+  "Users": "Utilisateurs",
+  "Add a user": "Ajouter un utilisateur",
+  "Add user": "Ajouter un utilisateur",
+  "No users yet": "Aucun utilisateur pour le moment",
+  "Add people who help you run your events, and choose what each may see and do.": "Ajoutez les personnes qui vous aident à gérer vos événements, et choisissez ce que chacune peut voir et faire.",
+  "People who help you run your events, each with their own login. Each can see and do only what you choose.": "Les personnes qui vous aident à gérer vos événements, chacune avec son propre accès. Chacune ne voit et ne fait que ce que vous choisissez.",
+  "Add, edit and remove gate staff. They also need the scanning switch.": "Ajouter, modifier et supprimer les contrôleurs. Cochez aussi le scan des billets.",
+  "View only": "Consultation seule",
+  "Gate supervisor": "Responsable du contrôle",
+  "Ask your organiser if you need this.": "Demandez-le à votre organisateur si vous en avez besoin.",
   // Platform users and what they may do
   "Platform users": "Utilisateurs de la plateforme",
   "Platform user": "Utilisateur de la plateforme",

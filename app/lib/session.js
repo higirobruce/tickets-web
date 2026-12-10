@@ -64,10 +64,10 @@ export function clearSession(reason) {
   announce();
 }
 
-/** Reads a platform user's rights again, so that menus and buttons follow what they hold now. */
+/** Reads a platform user's, or an organiser's member's, rights again, so that menus and buttons follow what they hold now. */
 export async function refreshRights() {
   const session = getSession();
-  if (session?.user?.role !== "platform") return;
+  if (session?.user?.role !== "platform" && session?.user?.role !== "member") return;
   try {
     const res = await authFetch(`${process.env.NEXT_PUBLIC_TICKETS_BCKEND_URL}/users/me`);
     if (!res.ok) return;
@@ -89,8 +89,16 @@ const PLATFORM_HOMES = [
   ["scan", "/scan"],
 ];
 
+/** An organiser's member starts on the first page they were given. */
+const MEMBER_HOMES = [
+  ["events.view", "/organiser"],
+  ["team.view", "/organiser/staff"],
+  ["scan", "/scan"],
+];
+
 /** Where a freshly logged-in user belongs. */
 export function homeFor(user) {
+  if (user?.role === "member") return MEMBER_HOMES.find(([right]) => user.rights?.includes(right))?.[1] || "/profile";
   if (user?.role === "platform") return PLATFORM_HOMES.find(([right]) => user.rights?.includes(right))?.[1] || "/profile";
   return user?.role === "staff" ? "/scan" : user?.role === "agent" ? "/agent" : "/organiser";
 }
