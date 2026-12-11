@@ -15,7 +15,7 @@ import useListControls from "@/app/hooks/useListControls";
 import useServerList from "@/app/hooks/useServerList";
 import AddForm from "@/app/components/badges/AddForm";
 import ImportPanel from "@/app/components/badges/ImportPanel";
-import ZonesPanel from "@/app/components/badges/ZonesPanel";
+import RolesPanel from "@/app/components/badges/RolesPanel";
 import ScanLog from "@/app/components/badges/ScanLog";
 import BadgeTable from "@/app/components/badges/BadgeTable";
 import { msg } from "@/app/lib/i18n/core";
@@ -98,7 +98,7 @@ export default function BadgesPage() {
 
       {panel === "add" && <AddForm event={id} roles={setup.roles} onAdded={changed} onClose={close} />}
       {panel === "import" && <ImportPanel event={id} onImported={(m) => { changed(m); close(); }} onClose={close} />}
-      {panel === "zones" && <ZonesPanel event={id} setup={setup} onSaved={(s) => { setSetup(s); setNotice(t("Zones saved.")); close(); }} onClose={close} />}
+      {panel === "zones" && <RolesPanel event={id} setup={setup} onSaved={(s, message) => { setSetup(s); setNotice(message); close(); }} onClose={close} />}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label={t("Badges by role")}>
         <button type="button" className={role === "" ? "btn-primary btn-sm" : "btn-ghost btn-sm"} onClick={() => { setRole(""); controls.first(); }}>{t("All {count}", { count: total })}</button>

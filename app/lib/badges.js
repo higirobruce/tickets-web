@@ -14,6 +14,28 @@ export function looksLikeBadge(text) {
 export const BADGE_ROLE_NAMES = [msg("Security"), msg("Media"), msg("Protocol"), msg("Promoters"), msg("Agents"), msg("Gate scanners")];
 const DEFAULT_ZONES = [msg("All areas"), msg("Stage front"), msg("Press area"), msg("VIP"), msg("Backstage"), msg("Public areas"), msg("Ticket desks"), msg("Entry gates")];
 
+/** The palette the server offers for a role, with a name each, so a colour is never only a colour. */
+export const ROLE_COLOR_NAMES = {
+  "#C62828": msg("Red"),
+  "#E65100": msg("Orange"),
+  "#F5A623": msg("Amber"),
+  "#2E7D32": msg("Green"),
+  "#00838F": msg("Teal"),
+  "#1565C0": msg("Blue"),
+  "#4527A0": msg("Purple"),
+  "#AD1457": msg("Pink"),
+  "#6D4C41": msg("Brown"),
+  "#455A64": msg("Slate"),
+  "#2D0A3F": msg("Plum"),
+  "#212121": msg("Black"),
+};
+
+/** The text colour that reads on a band of this colour; the same rule as the server's. */
+export function inkFor(color) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(String(color).slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? "#2D0A3F" : "#FFFFFF";
+}
+
 /** The server writes "In-house" for a person with no organisation. */
 export const IN_HOUSE = msg("In-house");
 export const orgName = (organisation, t) => (organisation === IN_HOUSE ? t(IN_HOUSE) : organisation);
