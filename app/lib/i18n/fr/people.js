@@ -405,4 +405,7 @@ export default {
   "{count} agents will move to {organiser}": ["{count} agent passera chez {organiser}", "{count} agents passeront chez {organiser}"],
   "{list}. Agents keep only the events of the organiser they work for.": "{list}. Les agents ne gardent que les événements de l'organisateur pour lequel ils travaillent.",
   "Assign to {organiser}": "Attribuer à {organiser}",
+  "Move {name} to {organiser}?": "Faire passer {name} chez {organiser} ?",
+  "Move to {organiser}": "Passer chez {organiser}",
+  "Moving them leaves them with this organiser's events only. Choose their point of sale and merchant codes again from this organiser's, or the ones with no organiser yet.": "Cette personne ne gardera que les événements de cet organisateur. Choisissez de nouveau son point de vente et ses codes marchands parmi ceux de cet organisateur, ou ceux qui n'ont pas encore d'organisateur.",
 };

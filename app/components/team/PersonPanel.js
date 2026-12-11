@@ -44,11 +44,11 @@ export default function PersonPanel({ member, events, desk, organisers = [], isA
   const agent = member.role === "agent" && isAdmin;
   const active = member.status !== "deactivated";
   // An organiser's own staff can only work that organiser's events.
-  const [organiser, setOrganiser] = useState(""); // an agent of nobody, being linked to one organiser
+  const [organiser, setOrganiser] = useState(""); // the organiser an agent is being linked or moved to, when it is not the one they have
   const chosen = organisers.find((o) => o._id === organiser);
-  const owner = member.organiser || organiser;
+  const owner = organiser || member.organiser;
   const open = owner && isAdmin ? events.filter((e) => e.owner === owner) : events;
-  const scope = !owner ? undefined : isAdmin ? member.organiserName || chosen?.name : "own";
+  const scope = !owner ? undefined : isAdmin ? chosen?.name || member.organiserName : "own";
   const had = (member.events || []).filter((id) => open.some((e) => e._id === id));
   const startDesk = {
     pointOfSale: desk.places.some((p) => p._id === member.pointOfSale) ? member.pointOfSale : "",
@@ -78,6 +78,15 @@ export default function PersonPanel({ member, events, desk, organisers = [], isA
   const detailsChanged = Object.keys(start).some((key) => details[key] !== start[key]);
   const changed = detailsChanged || eventsChanged || deskChanged;
   const name = [member.firstName, member.lastName].filter(Boolean).join(" ") || member.email;
+
+  /** Picks another organiser for the agent: their events and records then have to be that organiser's, or nobody's. */
+  function change(value) {
+    const id = value === member.organiser ? "" : value;
+    setOrganiser(id);
+    const fits = (r) => !r.organiser || r.organiser === id;
+    setAccess((was) => ({ ...was, events: id ? was.events.filter((ev) => events.some((x) => x._id === ev && x.owner === id)) : had }));
+    setPost((was) => (id ? { pointOfSale: desk.places.some((p) => p._id === was.pointOfSale && fits(p)) ? was.pointOfSale : "", merchants: was.merchants.filter((m) => desk.merchants.some((x) => x._id === m && fits(x))) } : startDesk));
+  }
 
   async function run(request, done) {
     setBusy(true);
@@ -112,7 +121,7 @@ export default function PersonPanel({ member, events, desk, organisers = [], isA
     // Linking an agent to an organiser leaves them with that organiser's events only.
     if (organiser) {
       const lost = (member.events || []).filter((id) => events.some((ev) => ev._id === id && ev.owner !== organiser)).length;
-      if ((lost || member.allEvents) && (await confirm({ title: t("Link {name} to {organiser}?", { name, organiser: chosen?.name || "" }), text: member.allEvents ? t("They will sell only this organiser's events from now on.") : t.n(lost, "They lose {count} event that belongs to another organiser.", "They lose {count} events that belong to other organisers."), action: t("Link to {organiser}", { organiser: chosen?.name || "" }), back: t("Keep editing") })) === null) return;
+      if ((lost || member.allEvents) && (await confirm({ title: member.organiser ? t("Move {name} to {organiser}?", { name, organiser: chosen?.name || "" }) : t("Link {name} to {organiser}?", { name, organiser: chosen?.name || "" }), text: member.allEvents ? t("They will sell only this organiser's events from now on.") : t.n(lost, "They lose {count} event that belongs to another organiser.", "They lose {count} events that belong to other organisers."), action: member.organiser ? t("Move to {organiser}", { organiser: chosen?.name || "" }) : t("Link to {organiser}", { organiser: chosen?.name || "" }), back: t("Keep editing") })) === null) return;
     }
     const saved = [details.firstName.trim(), details.lastName.trim()].filter(Boolean).join(" ") || name;
     run(async () => {
@@ -184,26 +193,20 @@ export default function PersonPanel({ member, events, desk, organisers = [], isA
           </Section>
           {agent && (
             <Section title={t("Point of sale and codes")} hint={t("They see payments to these codes only.")}>
-              {member.organiser ? (
-                <p className="text-sm text-ink-soft">{t("Works for {name}. Choose among this organiser's records and the ones with no organiser yet.", { name: member.organiserName || t("this organiser") })}</p>
-              ) : (
-                isAdmin && (
-                  <div className="space-y-2">
-                    <p role="status" className="notice-warn">{t("Not linked to an organiser, so this agent can sell events of any organiser.")}</p>
-                    {organisers.length > 0 && (
-                      <div>
-                        <label htmlFor="agent-link-organiser" className="label">{t("Organiser")}</label>
-                        <select id="agent-link-organiser" className="input" value={organiser} onChange={(e) => { const id = e.target.value; setOrganiser(id); setAccess((was) => ({ ...was, events: id ? was.events.filter((ev) => events.some((x) => x._id === ev && x.owner === id)) : had })); }}>
-                          <option value="">{t("Not linked yet")}</option>
-                          {organisers.map((o) => <option key={o._id} value={o._id}>{o.name}</option>)}
-                        </select>
-                        <p className="mt-1.5 text-xs text-muted">{t("Their point of sale and merchant codes must be this organiser's or have no organiser yet.")}</p>
-                      </div>
-                    )}
-                  </div>
-                )
+              {isAdmin && !member.organiser && <p role="status" className="notice-warn">{t("Not linked to an organiser, so this agent can sell events of any organiser.")}</p>}
+              {member.organiser && !organiser && <p className="text-sm text-ink-soft">{t("Works for {name}. Choose among this organiser's records and the ones with no organiser yet.", { name: member.organiserName || t("this organiser") })}</p>}
+              {isAdmin && organisers.length > 0 && (
+                <div>
+                  <label htmlFor="agent-link-organiser" className="label">{t("Organiser")}</label>
+                  <select id="agent-link-organiser" className="input" value={owner || ""} onChange={(e) => change(e.target.value)}>
+                    {!member.organiser && <option value="">{t("Not linked yet")}</option>}
+                    {organisers.map((o) => <option key={o._id} value={o._id}>{o.name}</option>)}
+                  </select>
+                  <p className="mt-1.5 text-xs text-muted">{t("Their point of sale and merchant codes must be this organiser's or have no organiser yet.")}</p>
+                  {member.organiser && organiser && <p role="status" className="notice-warn mt-2">{t("Moving them leaves them with this organiser's events only. Choose their point of sale and merchant codes again from this organiser's, or the ones with no organiser yet.")}</p>}
+                </div>
               )}
-              <DeskAccess desk={member.organiser ? { ...desk, places: desk.places.filter((p) => !p.organiser || p.organiser === member.organiser), merchants: desk.merchants.filter((m) => !m.organiser || m.organiser === member.organiser) } : desk} value={post} onChange={setPost} />
+              <DeskAccess desk={owner ? { ...desk, places: desk.places.filter((p) => !p.organiser || p.organiser === owner), merchants: desk.merchants.filter((m) => !m.organiser || m.organiser === owner) } : desk} value={post} onChange={setPost} />
             </Section>
           )}
           <Section title={t("Events they work on")} hint={t(ROLES[member.role].without)}>
