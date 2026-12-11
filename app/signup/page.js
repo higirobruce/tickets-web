@@ -16,6 +16,7 @@ export default function Signup() {
   const router = useRouter();
   const [form, setForm] = useState({ organisation: "", firstName: "", lastName: "", email: "", password: "" });
   const phone = usePhoneInput(useCountries());
+  const [hidden, setHidden] = useState(""); // only a script fills this one in
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [waiting, setWaiting] = useState(null); // what the server says about the new account
@@ -51,6 +52,7 @@ export default function Signup() {
         email: form.email,
         password: form.password,
         phoneNumber: number ? { countryCode: number.code, phone: number.local } : undefined,
+        hp: hidden || undefined,
       }),
     })
       .then(async (res) => {
@@ -89,7 +91,11 @@ export default function Signup() {
         </ul>
       </section>
       <form className="card p-6 sm:p-8 space-y-4" onSubmit={submit}>
-        <div>
+        <div className="relative">
+          {/* A trap for sign-up scripts: out of sight, out of the tab order, and not read aloud. */}
+          <div aria-hidden="true" className="absolute -left-[9999px] h-0 overflow-hidden">
+            <input name="hp_check" tabIndex={-1} autoComplete="off" value={hidden} onChange={(e) => setHidden(e.target.value)} />
+          </div>
           <label htmlFor="organisation" className="label">{t("Organisation or promoter name")}</label>
           <input id="organisation" className="input" value={form.organisation} onChange={set("organisation")} placeholder={t("TikEventz Ltd")} />
         </div>
