@@ -10,6 +10,7 @@ import PhoneField from "../components/PhoneField";
 import useCountries from "../hooks/useCountries";
 import usePhoneInput from "../hooks/usePhoneInput";
 import Message from "../components/Message";
+import Captcha, { CAPTCHA_SITE_KEY } from "../components/Captcha";
 
 export default function Signup() {
   const t = useT();
@@ -17,6 +18,8 @@ export default function Signup() {
   const [form, setForm] = useState({ organisation: "", firstName: "", lastName: "", email: "", password: "" });
   const phone = usePhoneInput(useCountries());
   const [hidden, setHidden] = useState(""); // only a script fills this one in
+  const [captcha, setCaptcha] = useState(null); // proof from the robot check, when the site has one
+  const [again, setAgain] = useState(0); // changed to ask for a new proof, as each works once
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [waiting, setWaiting] = useState(null); // what the server says about the new account
@@ -40,6 +43,10 @@ export default function Signup() {
       setError(wrong);
       return;
     }
+    if (CAPTCHA_SITE_KEY && !captcha) {
+      setError(t("Please confirm that you are not a robot."));
+      return;
+    }
     const number = phone.value.trim() ? phone.read() : null;
     setSubmitting(true);
     reach(`${API_URL}/users/register`, {
@@ -53,6 +60,7 @@ export default function Signup() {
         password: form.password,
         phoneNumber: number ? { countryCode: number.code, phone: number.local } : undefined,
         hp: hidden || undefined,
+        captcha: captcha || undefined,
       }),
     })
       .then(async (res) => {
@@ -64,7 +72,11 @@ export default function Signup() {
         setSession(result);
         router.push("/organiser");
       })
-      .catch((err) => setError(`${err.message || err}`))
+      .catch((err) => {
+        setError(`${err.message || err}`);
+        setCaptcha(null);
+        setAgain((n) => n + 1);
+      })
       .finally(() => setSubmitting(false));
   }
 
@@ -121,6 +133,7 @@ export default function Signup() {
           <label htmlFor="password" className="label">{t("Password")}</label>
           <input id="password" type="password" className="input" value={form.password} onChange={set("password")} autoComplete="new-password" />
         </div>
+        <Captcha onToken={setCaptcha} again={again} />
         {error && <div role="alert" className="notice-bad">{error}</div>}
         <button type="submit" disabled={submitting} className="btn-primary btn-lg w-full">
           {submitting ? t("Creating your account...") : t("Create account")}

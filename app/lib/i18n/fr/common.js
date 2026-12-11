@@ -156,6 +156,7 @@ export default {
   "TikEventz Ltd": "TikEventz SARL",
   "you@example.com": "vous@exemple.com",
   "Creating your account...": "Création de votre compte...",
+  "Please confirm that you are not a robot.": "Veuillez confirmer que vous n'êtes pas un robot.",
   "Create account": "Créer un compte",
   "New accounts are activated by our team before the first login.": "Les nouveaux comptes sont activés par notre équipe avant la première connexion.",
   "Already have an account?": "Vous avez déjà un compte ?",
