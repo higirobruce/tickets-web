@@ -41,20 +41,26 @@ export default function TeamPage() {
   const full = isFullAdmin(user);
   const organiser = user?.role === "organiser";
   // Adding or changing an account sets its password, so a platform user also needs the right to what it does.
+  // An organiser's own people add agents with the right to the organiser's points of sale and merchants.
   const manages = (kind) =>
-    user?.role === "member" ? kind !== "agent" && may(user, "team.manage") && may(user, "scan")
+    user?.role === "member" ? may(user, "team.manage") && may(user, kind === "agent" ? "merchants.manage" : "scan")
     : user?.role !== "platform" || (can(user, "team.manage") && can(user, kind === "agent" ? "desk" : "scan"));
-  const kinds = isAdmin ? ["staff", "agent"].filter(manages) : ["staff"];
+  const kinds = ["staff", "agent"].filter(manages);
+  // Agents are the organiser's too: seen by an organiser, and by their people who may see the sales points.
+  const sellsOwn = organiser || (user?.role === "member" && may(user, "merchants.view"));
 
   function load() {
-    // Only the platform has agents, so only it is asked for what agents can be given.
+    // Agents are given the platform's merchants and points of sale, or an organiser's own.
     const viewer = getSession()?.user;
     const read = (path, allowed) => (allowed ? api.get(path) : []);
-    return Promise.all([api.get("/users/staff"), api.get("/events/mine"), read("/admin/merchants", isPlatform(viewer)), read("/admin/points-of-sale", isPlatform(viewer)), read("/admin/platform-users", isFullAdmin(viewer)), read("/organiser/users", viewer?.role === "organiser")])
-      .then(([team, list, merchants, places, own, users]) => {
-        setPlatform(own);
+    const admin = isPlatform(viewer);
+    const own = viewer?.role === "organiser" || (viewer?.role === "member" && may(viewer, "merchants.view"));
+    const base = admin ? "/admin" : "/organiser";
+    return Promise.all([api.get("/users/staff"), api.get("/events/mine"), read(`${base}/merchants`, admin || own), read(`${base}/points-of-sale`, admin || own), read("/admin/platform-users", isFullAdmin(viewer)), read("/organiser/users", viewer?.role === "organiser")])
+      .then(([team, list, merchants, places, platformUsers, users]) => {
+        setPlatform(platformUsers);
         setMine(users);
-        setDesk({ merchants, places });
+        setDesk({ merchants, places, href: admin ? "/admin/merchants" : "/organiser/selling" });
         setMembers(team);
         setEvents([...list].sort((a, b) => new Date(a.date) - new Date(b.date)));
         setError(null);
@@ -66,10 +72,10 @@ export default function TeamPage() {
     load();
   }, []);
 
-  const role = isAdmin && tab !== "users" && (tab !== "platform" || full) ? tab : organiser && tab === "users" ? "users" : "staff";
+  const tabs = TABS.filter(([id]) => (id === "platform" ? full : id === "users" ? organiser : id === "agent" ? isAdmin || sellsOwn : true));
+  const role = tabs.some(([id]) => id === tab) ? tab : "staff";
   const own = role === "platform" || role === "users";
   const scope = role === "users" ? "member" : "platform";
-  const tabs = TABS.filter(([id]) => (id === "platform" ? full : id === "users" ? organiser : id === "agent" ? isAdmin : true));
   const all = (members || []).filter((m) => m.role === role);
   const needle = text.trim().toLowerCase();
   const words = (m) => [m.firstName, m.lastName, m.email, m.organiserName, desk.places.find((p) => p._id === m.pointOfSale)?.name, ...desk.merchants.filter((x) => m.merchants?.includes(x._id)).map(merchantLabel)];
@@ -97,7 +103,9 @@ export default function TeamPage() {
             ) : own ? (
               t("People who work for the platform. Each can see and do only what you choose.")
             ) : role === "agent" ? (
-              t("Agents confirm payments to their merchant codes. Manage codes and points of sale on {page}.", { page: linked(!isAdmin || can(user, "merchants.view"), "/admin/merchants", t("Merchants")) })
+              isAdmin
+                ? t("Agents confirm payments to their merchant codes. Manage codes and points of sale on {page}.", { page: linked(can(user, "merchants.view"), "/admin/merchants", t("Merchants")) })
+                : t("Agents sell your tickets and confirm payments to your merchant codes. Manage your codes and points of sale on {page}.", { page: linked(true, "/organiser/selling", t("Selling")) })
             ) : (
               t("Gate staff admit tickets at {page}, only on the events you choose for them.", { page: linked(!isAdmin || can(user, "scan"), "/scan", "/scan") })
             )}
@@ -106,7 +114,7 @@ export default function TeamPage() {
         {addButton}
       </div>
 
-      {(isAdmin || organiser) && (
+      {(isAdmin || sellsOwn) && (
         <div role="tablist" aria-label={t("Team")} className="tabs">
           {tabs.map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={role === id} className="tab" onClick={() => choose(id)}>

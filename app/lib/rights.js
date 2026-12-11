@@ -37,11 +37,12 @@ export const SWITCHES = [
   { id: "scan", name: msg("Scan tickets at the gate"), hint: msg("Admit tickets and staff badges") },
 ];
 
-/** What an organiser can give their own people: their events and gate staff only. */
+/** What an organiser can give their own people: their events, gate staff, and their points of sale and merchants. */
 export const MEMBER_AREAS = [
   AREAS[1],
   AREAS[2],
-  { id: "team", name: msg("Gate staff"), view: msg("See the list"), manage: msg("Add, edit and remove gate staff. They also need the scanning switch.") },
+  { id: "team", name: msg("Gate staff and agents"), view: msg("See the list"), manage: msg("Add, edit and remove gate staff and agents. Gate staff also need the scanning switch, agents the points of sale and merchants access.") },
+  { id: "merchants", name: msg("Points of sale and merchants"), view: msg("See your points of sale and merchant codes"), manage: msg("Add, edit and delete them") },
 ];
 export const MEMBER_SWITCHES = SWITCHES.filter((s) => ["revenue", "complimentary", "messages", "scan"].includes(s.id));
 
@@ -90,6 +91,7 @@ export const MEMBER_PRESETS = [
   { id: "view", name: msg("View only"), rights: ["events.view", "attendees.view"] },
   { id: "events", name: msg("Event manager"), rights: ["events.view", "events.manage", "attendees.view", "attendees.manage", "complimentary", "messages"] },
   { id: "gate", name: msg("Gate supervisor"), rights: ["events.view", "scan", "team.view", "team.manage"] },
+  { id: "sales", name: msg("Sales manager"), rights: ["events.view", "attendees.view", "team.view", "team.manage", "merchants.view", "merchants.manage"] },
 ];
 
 /** A person's rights in a few words: "Events: view", "See revenue figures". `kind` is "member" for an organiser's own people. */

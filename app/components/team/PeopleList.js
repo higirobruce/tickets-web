@@ -33,7 +33,7 @@ const nameOf = (member) => [member.firstName, member.lastName].filter(Boolean).j
 /** The people of one kind, each opening on a click. */
 export default function PeopleList({ role, people, events, desk, isAdmin, onOpen }) {
   const t = useT();
-  const agent = role === "agent" && isAdmin;
+  const agent = role === "agent";
   const placeColumn = {
     head: t("Point of sale"),
     cell: (m) => {

@@ -12,7 +12,7 @@ import { useT } from "../lib/i18n/client";
 
 /** What a platform user needs for the page at this address. */
 const rightFor = (path) =>
-  path.startsWith("/organiser/staff") ? "team.view" : /\/(new|edit|badges)$/.test(path) ? "events.manage" : "events.view";
+  path.startsWith("/organiser/staff") ? "team.view" : path.startsWith("/organiser/selling") ? "merchants.view" : /\/(new|edit|badges)$/.test(path) ? "events.manage" : "events.view";
 
 /** Everything under /organiser needs an organiser or admin session, or a platform user given that page. */
 export default function OrganiserGuard({ children }) {

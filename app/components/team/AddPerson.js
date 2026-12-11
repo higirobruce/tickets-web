@@ -7,7 +7,7 @@ import Confirm from "@/app/components/Confirm";
 import PhoneField from "@/app/components/PhoneField";
 import useCountries from "@/app/hooks/useCountries";
 import usePhoneInput from "@/app/hooks/usePhoneInput";
-import { Choice, DeskAccess, EventAccess, ROLES } from "./access";
+import { Choice, DeskAccess, EventAccess, ROLES, deskOwner } from "./access";
 import { msg } from "@/app/lib/i18n/core";
 import { useT } from "@/app/lib/i18n/client";
 
@@ -92,6 +92,8 @@ export default function AddPerson({ role: startRole, kinds, isAdmin, events, des
   const titles = { account: msg("Account"), desk: msg("Point of sale"), events: msg("Events") };
   const at = steps[step];
   const last = step === steps.length - 1;
+  // An agent works only on the events of the organiser whose point of sale and merchant codes they use.
+  const owner = role === "agent" ? deskOwner(desk, form).owner : null;
   const typed = Boolean(form.firstName || form.lastName || form.email || form.password || phone.value);
 
   function problem() {
@@ -104,6 +106,7 @@ export default function AddPerson({ role: startRole, kinds, isAdmin, events, des
       }
     }
     if (at === "desk" && (!form.pointOfSale || !form.merchants.length)) return t("Choose the agent's point of sale and at least one merchant code.");
+    if (at === "desk" && deskOwner(desk, form).mixed) return t("A point of sale and merchant codes of different organisers cannot be mixed.");
     return null;
   }
 
@@ -183,7 +186,7 @@ export default function AddPerson({ role: startRole, kinds, isAdmin, events, des
           {at === "desk" && <DeskAccess desk={desk} value={form} onChange={setForm} />}
           {at === "events" && (
             <>
-              <EventAccess events={events} value={form} onChange={setForm} scope={isAdmin ? undefined : "own"} />
+              <EventAccess events={role === "agent" && owner ? events.filter((e) => e.owner === owner) : events} value={form} onChange={setForm} scope={isAdmin ? undefined : "own"} />
               {!form.allEvents && !form.events.length && <p className="text-xs text-muted">{t(ROLES[role].later)}</p>}
             </>
           )}

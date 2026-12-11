@@ -14,6 +14,13 @@ export const ROLES = {
 
 export const merchantLabel = (m) => `${m.code} · ${m.name}`;
 
+/** Whose records an agent's point of sale and merchant codes are, when they are one organiser's: `owner`, or `mixed` when they are not. */
+export function deskOwner(desk, value) {
+  const records = [desk.places.find((p) => p._id === value.pointOfSale), ...desk.merchants.filter((m) => value.merchants.includes(m._id))].filter(Boolean);
+  const owners = [...new Set(records.map((r) => r.organiser).filter(Boolean))];
+  return { owner: owners.length === 1 ? owners[0] : null, mixed: owners.length > 1 };
+}
+
 /** The events a person can be given: the ones still to come, plus any they already have. */
 const choices = (events, had) => events.filter((e) => !isOver(e) || had.includes(e._id));
 
@@ -116,7 +123,7 @@ export function DeskAccess({ desk, value, onChange }) {
             : !places.length
               ? msg("An agent needs a point of sale and a merchant code. Add a point of sale on the {page} page first.")
               : msg("An agent needs a point of sale and a merchant code. Add a merchant on the {page} page first."),
-          { page: <Link href="/admin/merchants" className="link">{t("Merchants")}</Link> }
+          { page: <Link href={desk.href || "/admin/merchants"} className="link">{desk.href === "/organiser/selling" ? t("Selling") : t("Merchants")}</Link> }
         )}
       </p>
     );
@@ -128,13 +135,13 @@ export function DeskAccess({ desk, value, onChange }) {
         <label htmlFor="desk-place" className="label">{t("Point of sale")}</label>
         <select id="desk-place" className="input" value={value.pointOfSale} onChange={(e) => set({ pointOfSale: e.target.value })}>
           <option value="">{t("Choose a point of sale")}</option>
-          {places.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
+          {places.map((p) => <option key={p._id} value={p._id}>{p.organiserName ? `${p.name} · ${p.organiserName}` : p.name}</option>)}
         </select>
         {place && <p className="mt-1.5 text-xs text-muted break-words">{place.address}</p>}
       </div>
       <Picker
         legend={t("Merchant codes they handle")}
-        options={merchants.map((m) => ({ id: m._id, title: m.code, note: m.name }))}
+        options={merchants.map((m) => ({ id: m._id, title: m.code, note: m.organiserName ? `${m.name} · ${m.organiserName}` : m.name }))}
         chosen={value.merchants}
         onChange={(chosen) => set({ merchants: chosen })}
         search={t("Search codes or names")}

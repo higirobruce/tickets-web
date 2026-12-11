@@ -31,8 +31,9 @@ function menuFor(user) {
   if (user.role === "agent") return { links: [{ href: "/agent", label: msg("Merchant payments") }] };
   const events = { href: "/organiser", label: msg("Events"), exact: true, also: ["/organiser/events"] };
   const team = { href: "/organiser/staff", label: msg("Team") };
-  if (user.role === "member") return { links: [may(user, "events.view") && events, may(user, "team.view") && team].filter(Boolean), scan: may(user, "scan") };
-  if (!isPlatform(user)) return { links: [events, team], scan: true };
+  const selling = { href: "/organiser/selling", label: msg("Selling") };
+  if (user.role === "member") return { links: [may(user, "events.view") && events, may(user, "merchants.view") && selling, may(user, "team.view") && team].filter(Boolean), scan: may(user, "scan") };
+  if (!isPlatform(user)) return { links: [events, selling, team], scan: true };
   const payments = can(user, "payments.view");
   return {
     links: [
