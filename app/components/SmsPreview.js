@@ -82,7 +82,7 @@ function Bubble({ text, link }) {
  */
 export default function SmsPreview({ event, ticket, onClose, onResent }) {
   const t = useT();
-  const resends = may(useUser(), "attendees.manage");
+  const resends = may(useUser(), "attendees.manage") && ticket.status !== "reversed";
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [other, setOther] = useState("");
@@ -202,6 +202,7 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
     <>
       <Modal title={t("Ticket delivery")} subtitle={data ? `${t("Ticket {reference}", { reference: data.ticket })}${data.package ? ` · ${data.package}` : ""}` : t("Loading...")} onClose={onClose}>
         {error && <div role="alert" className="notice-bad">{error}</div>}
+        {ticket.status === "reversed" && <div className="notice-bad">{t("This ticket is cancelled: its payment was reversed. It cannot be sent again.")}</div>}
 
         {data && (
           <>

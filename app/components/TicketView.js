@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { CheckBadgeIcon, QrCodeIcon } from "@heroicons/react/24/outline";
+import { CheckBadgeIcon, QrCodeIcon, XCircleIcon } from "@heroicons/react/24/outline";
 import Admin from "@/app/admin/page";
 import Loader from "@/app/components/Loader";
 import Message from "@/app/components/Message";
@@ -45,7 +45,10 @@ function Stub({ ticket, event }) {
       </div>
       <div className="border-t border-dashed border-mist" />
       <div className="p-5 grid justify-items-center text-center gap-5 sm:grid-cols-[auto_1fr] sm:justify-items-start sm:text-left sm:items-center">
-        {ticket.qrCode ? (
+        {ticket.status === "reversed" ? (
+          // No QR code: there is nothing left to show at the gate.
+          <XCircleIcon className="size-28 text-bad" aria-hidden="true" />
+        ) : ticket.qrCode ? (
           <Image width={176} height={176} src={ticket.qrCode} alt={t("Ticket QR code")} className={consumed ? "opacity-40" : ""} />
         ) : (
           <QrCodeIcon className="w-24 h-24 text-mist" />
@@ -155,11 +158,17 @@ export default function TicketView({ id }) {
       <div className="max-w-md mx-auto space-y-4">
         {ticket && (user || showOnly) && (
           <>
+            {ticket.status === "reversed" && (
+              <div role="alert" className="notice-bad">
+                <div className="font-semibold">{t("This ticket is cancelled")}</div>
+                <div>{t("Its payment was reversed. It will not be accepted at the gate.")}</div>
+              </div>
+            )}
             <Stub ticket={ticket} event={event} />
             {error && <div role="alert" className="notice-bad">{error}</div>}
             {notice && <div className="notice-ok">{notice}</div>}
 
-            {showOnly && ticket.status !== "consumed" && (
+            {showOnly && ticket.status !== "consumed" && ticket.status !== "reversed" && (
               <p className="text-sm text-ink-soft text-center">{t("Show this QR code at the gate. A screenshot works too.")}</p>
             )}
 

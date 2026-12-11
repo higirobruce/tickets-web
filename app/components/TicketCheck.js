@@ -18,6 +18,7 @@ const ANSWERS = {
   // A ticket for several people with some of them in: still good, so not the warning of a used one.
   partly: { title: msg("Valid – Partly used"), Icon: CheckCircleIcon, box: "bg-ok-soft ring-ok/30", tone: "text-ok" },
   used: { title: msg("Valid – Used"), Icon: ExclamationTriangleIcon, box: "bg-warn-soft ring-warn/30", tone: "text-warn" },
+  reversed: { title: msg("Cancelled ticket"), Icon: XCircleIcon, box: "bg-bad-soft ring-bad/30", tone: "text-bad" },
   invalid: { title: msg("Invalid ticket"), Icon: XCircleIcon, box: "bg-bad-soft ring-bad/30", tone: "text-bad" },
 };
 
@@ -42,6 +43,7 @@ function groupMeaning(answer, event, t) {
 }
 
 function meaning(answer, event, t) {
+  if (answer.result === "reversed") return [t("The payment for this ticket was reversed, so it will not be accepted at the gate."), t("Do not pay for a ticket that does not check as valid.")];
   if (answer.admits > 1 && answer.result !== "invalid") return groupMeaning(answer, event, t);
   if (answer.result === "unused") {
     return [t("Nobody has entered {title} with this ticket yet.", { title: event.title }), t("A copy carries the same code: only the first person to show it at the gate gets in.")];
@@ -63,7 +65,7 @@ export default function TicketCheck({ event }) {
   const [busy, setBusy] = useState(false);
   const result = useRef(null);
   const shown = answer && ANSWERS[answer.result === "unused" && answer.entered > 0 ? "partly" : answer.result];
-  const note = answer && answer.result !== "invalid" && EVENT_NOTES[eventState(event)];
+  const note = answer && answer.result !== "invalid" && answer.result !== "reversed" && EVENT_NOTES[eventState(event)];
 
   // On a small screen the answer can arrive below the fold.
   useEffect(() => {

@@ -46,6 +46,7 @@ const REFUSALS = {
   "other-event": msg("Wrong event"),
   "not-assigned": msg("Not your event"),
   "too-many": msg("Not enough entries left"),
+  reversed: msg("Cancelled ticket"),
   early: msg("Entry not open yet"),
   ended: msg("Event ended"),
   cancelled: msg("Event cancelled"),

@@ -10,6 +10,7 @@ import Pager, { placeOf } from "../components/Pager";
 import { PerPage, SearchField } from "../components/ListTools";
 import { useConfirm } from "../components/Confirm";
 import EmailField from "../components/EmailField";
+import ReverseDialog from "../components/ReverseDialog";
 import useListControls from "../hooks/useListControls";
 import useServerList from "../hooks/useServerList";
 import { api } from "../lib/api";
@@ -30,6 +31,7 @@ const STATUS = {
   SUCCESSFUL: { label: msg("Confirmed"), chip: "chip-ok" },
   FAILED: { label: msg("Rejected"), chip: "chip-bad" },
   EXPIRED: { label: msg("Released"), chip: "chip-muted" },
+  REVERSED: { label: msg("Reversed"), chip: "chip-bad" },
 };
 
 /** One payment waiting: what to look for in the merchant records, then approve or reject. */
@@ -112,6 +114,22 @@ function Waiting({ payment, onDone }) {
   );
 }
 
+/** The recorded payments that look like the one being entered. */
+function Similar({ payments }) {
+  const t = useT();
+  return (
+    <span className="block space-y-2">
+      <span className="block">{t("These look like it. Check the merchant records before recording it again, or the buyer gets tickets twice for one payment.")}</span>
+      {payments.map((p) => (
+        <span key={p.refId} className="block rounded-[var(--radius-control)] bg-warn-soft p-3 text-ink">
+          <span className="block font-semibold break-all">{p.transactionId}</span>
+          <span className="block">{money(t, p.amount, p.currency)} · +{p.phone} · {when(t, p.createdAt)}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 const BLANK = { merchant: "", event: "", pkg: "", quantity: 1, phone: "", email: "", name: "", transactionId: "", amount: "" };
 
 /** For a buyer who called or came in: record the payment the agent has seen, and send the ticket. */
@@ -162,11 +180,20 @@ function Register({ merchants, isAdmin, kept, onDone }) {
     const seen = await ask({ title: t("Have you seen this payment?"), text: t("{amount} for transaction {txn} must be in the merchant records. The ticket is sent at once to +{phone} and {email}.", { amount: money(t, due), txn: form.transactionId.trim(), phone: `${COUNTRY_CODE} ${phone}`, email }), action: t("Yes, send the ticket"), back: t("Not yet") });
     if (seen === null) return;
     setState({ busy: true, error: null });
+    const body = {
+      merchantId: merchant, eventId: event._id, packageId: pkg._id, quantity: Number(form.quantity), phone,
+      transactionId: form.transactionId, amount: Number(form.amount), buyer: { name: form.name.trim() || undefined, email },
+    };
     try {
-      const res = await api.post("/agent/register", {
-        merchantId: merchant, eventId: event._id, packageId: pkg._id, quantity: Number(form.quantity), phone,
-        transactionId: form.transactionId, amount: Number(form.amount), buyer: { name: form.name.trim() || undefined, email },
-      });
+      let res;
+      try {
+        res = await api.post("/agent/register", { ...body, warnDuplicates: true });
+      } catch (err) {
+        if (!err.data?.similar) throw err;
+        const different = await ask({ title: t("Is this payment already recorded?"), text: <Similar payments={err.data.similar} />, action: t("It is another payment, record it"), back: t("Do not record it"), danger: true });
+        if (different === null) return setState({ busy: false, error: null });
+        res = await api.post("/agent/register", { ...body, confirmDuplicate: true });
+      }
       kept.current = { merchant: form.merchant, event: form.event };
       // The server names the address only when it can send email.
       const sent = res.tickets?.length || 0;
@@ -234,10 +261,11 @@ function Register({ merchants, isAdmin, kept, onDone }) {
 }
 
 /** What was decided: totals for each person, to set against the merchant records, then every payment. */
-function Done({ isAdmin, active }) {
+function Done({ isAdmin, canReverse, active, onReversed }) {
   const t = useT();
   const list = useListControls();
-  const { data, error, loading } = useServerList("/agent/payments", { view: "done", q: list.search, page: list.page, size: list.size }, { enabled: active, onPage: list.setPage });
+  const { data, error, loading, reload } = useServerList("/agent/payments", { view: "done", q: list.search, page: list.page, size: list.size }, { enabled: active, onPage: list.setPage });
+  const [reversing, setReversing] = useState(null); // the payment whose reversal is open
   if (error) return <div role="alert" className="notice-bad">{error}</div>;
   if (!data) return <Loader />;
   const { payments, totals = [] } = data;
@@ -278,19 +306,27 @@ function Done({ isAdmin, active }) {
                   <thead><tr><th>{t("Transaction ID")}</th><th>{t("Merchant")}</th><th>{t("Result")}</th><th className="num">{t("Amount")}</th><th>{t("By")}</th><th>{t("When")}</th><th>{t("Phone")}</th><th>{t("Event")}</th><th>{t("Tickets")}</th></tr></thead>
                   <tbody>
                     {payments.map((p) => (
-                      <tr key={p.refId}>
-                        <td className="font-medium nowrap">{p.transactionId}</td>
+                      <tr key={p.refId} className={p.status === "REVERSED" ? "bg-bad-soft" : undefined}>
+                        <td className={`font-medium nowrap ${p.status === "REVERSED" ? "line-through" : ""}`}>{p.transactionId}</td>
                         <td className="nowrap">{merchantLabel(p.merchant)}</td>
                         <td className="nowrap">
                           <span className={STATUS[p.status]?.chip || "chip-muted"}>{STATUS[p.status] ? t(STATUS[p.status].label) : p.status}</span>
                           {p.direct && <span className="chip-muted ml-1">{t("Direct")}</span>}
+                          {p.reversal && (
+                            <div className="mt-1 w-52 whitespace-normal text-xs text-bad">
+                              {t("By {name}, {date}: {reason}", { name: p.reversal.by ? t(p.reversal.by) : "—", date: when(t, p.reversal.at), reason: p.reversal.reason })}
+                            </div>
+                          )}
+                          {canReverse && p.status === "SUCCESSFUL" && (
+                            <div className="mt-1"><button type="button" className="link text-xs !text-bad" aria-label={t("Reverse payment {txn}", { txn: p.transactionId })} onClick={() => setReversing(p)}>{t("Reverse…")}</button></div>
+                          )}
                         </td>
-                        <td className="num nowrap">{money(t, p.amount, p.currency)}</td>
+                        <td className={`num nowrap ${p.status === "REVERSED" ? "line-through" : ""}`}>{money(t, p.amount, p.currency)}</td>
                         <td className="nowrap">{p.decidedBy ? t(p.decidedBy) : "—"}</td>
                         <td className="nowrap text-ink-soft">{p.decidedAt ? when(t, p.decidedAt) : "—"}</td>
                         <td className="nowrap tabular-nums">+{p.phone}</td>
                         <td className="min-w-40">{p.event?.title}</td>
-                        <td className="nowrap">{p.tickets.join(", ") || "—"}</td>
+                        <td className={`nowrap ${p.status === "REVERSED" ? "line-through" : ""}`}>{p.tickets.join(", ") || "—"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -300,6 +336,13 @@ function Done({ isAdmin, active }) {
             </>
           )}
         </div>
+      )}
+      {reversing && (
+        <ReverseDialog
+          payment={reversing}
+          onClose={() => setReversing(null)}
+          onReversed={(message) => { setReversing(null); reload(); onReversed(message); }}
+        />
       )}
     </div>
   );
@@ -404,7 +447,7 @@ function Desk({ user }) {
         mine ? <Register merchants={mine.merchants} isAdmin={!agent} kept={lastSale} onDone={recorded} />
           : mineError ? <div role="alert" className="notice-bad">{mineError}</div> : <Loader />
       )}
-      {tab === "done" && <Done isAdmin={can(user, "revenue")} active />}
+      {tab === "done" && <Done isAdmin={can(user, "revenue")} canReverse={user.role === "admin"} active onReversed={finished} />}
     </main>
   );
 }
