@@ -111,6 +111,22 @@ function RecordDialog({ kind, base, row, organisers, onClose, onDone }) {
     if (organisers && !row && !form.organiser) return setError(t("Choose the organiser it is for."));
     if (row?.code && form.code.trim() !== row.code && (await ask({ title: t("Change code {from} to {to}?", { from: row.code, to: form.code.trim() }), text: t("Buyers are told to pay to the new code from now on. Check it is right: money sent to a wrong code does not reach you."), action: t("Change code"), back: t("Keep editing") })) === null) return;
     if (organisers && row?.organiser && form.organiser && form.organiser !== row.organiser && (await ask({ title: t("Give {name} to another organiser?", { name }), text: t("It stops showing on the first organiser's events and shows on the new one's."), action: t("Change organiser"), back: t("Keep editing") })) === null) return;
+    // Agents who work there become the organiser's, with only the organiser's events: say who, before it happens.
+    if (organisers && row && form.organiser && form.organiser !== row.organiser) {
+      let moving;
+      try {
+        moving = (await api.put(`${path}/${row._id}?preview=1`, form)).agents || [];
+      } catch (err) {
+        return setError(`${err.message || err}`);
+      }
+      if (moving.length) {
+        const organiser = organisers.find((o) => o._id === form.organiser)?.name || "";
+        const list = moving.map((a) => (a.dropped ? t.n(a.dropped, "{name} (loses {count} event)", "{name} (loses {count} events)", { name: a.name }) : a.name)).join(", ");
+        const title = t.n(moving.length, "{count} agent will move to {organiser}", "{count} agents will move to {organiser}", { organiser });
+        const text = t("{list}. Agents keep only the events of the organiser they work for.", { list });
+        if ((await ask({ title, text, action: t("Assign to {organiser}", { organiser }), back: t("Keep editing") })) === null) return;
+      }
+    }
     const saved = form[kind.fields[0][0]].trim();
     run(() => (row ? api.put(`${path}/${row._id}`, form) : api.post(path, form)), row ? t("Saved {name}.", { name: saved }) : t("Added {name}.", { name: saved }));
   }

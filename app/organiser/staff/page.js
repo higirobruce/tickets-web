@@ -29,10 +29,12 @@ export default function TeamPage() {
   const [members, setMembers] = useState(null);
   const [events, setEvents] = useState([]);
   const [desk, setDesk] = useState({ merchants: [], places: [] }); // what agents can be given
+  const [organisers, setOrganisers] = useState([]); // for the platform: who an agent can be linked to
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [tab, setTab] = useState("staff");
   const [text, setText] = useState("");
+  const [orgFilter, setOrgFilter] = useState(""); // agents, for the platform: "", "none" or an organiser's id
   const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [platform, setPlatform] = useState([]); // platform users, for full admins
@@ -72,15 +74,24 @@ export default function TeamPage() {
     load();
   }, []);
 
+  useEffect(() => {
+    if (isAdmin) api.get("/admin/sales-organisers").then(setOrganisers).catch(() => setOrganisers([]));
+  }, [isAdmin]);
+
   const tabs = TABS.filter(([id]) => (id === "platform" ? full : id === "users" ? organiser : id === "agent" ? isAdmin || sellsOwn : true));
   const role = tabs.some(([id]) => id === tab) ? tab : "staff";
   const own = role === "platform" || role === "users";
   const scope = role === "users" ? "member" : "platform";
-  const all = (members || []).filter((m) => m.role === role);
+  const everyone = (members || []).filter((m) => m.role === role);
+  // The platform's agents are each for one organiser, or still for none.
+  const byOrganiser = isAdmin && role === "agent";
+  const unlinked = byOrganiser ? everyone.filter((m) => !m.organiser).length : 0;
+  const organisersOf = byOrganiser ? [...new Map(everyone.filter((m) => m.organiser).map((m) => [m.organiser, m.organiserName || "—"]))] : [];
+  const all = byOrganiser && orgFilter ? everyone.filter((m) => (orgFilter === "none" ? !m.organiser : m.organiser === orgFilter)) : everyone;
   const needle = text.trim().toLowerCase();
   const words = (m) => [m.firstName, m.lastName, m.email, m.organiserName, desk.places.find((p) => p._id === m.pointOfSale)?.name, ...desk.merchants.filter((x) => m.merchants?.includes(x._id)).map(merchantLabel)];
   const found = needle ? all.filter((m) => words(m).filter(Boolean).join(" ").toLowerCase().includes(needle)) : all;
-  const page = usePage(found, 10, `${role}|${needle}`);
+  const page = usePage(found, 10, `${role}|${needle}|${orgFilter}`);
   const opened = members?.find((m) => m._id === openId);
   const choose = (id) => { setTab(id); setText(""); setNotice(null); };
   const addButton = (own || manages(role)) && (
@@ -137,13 +148,29 @@ export default function TeamPage() {
 
       {members && !own && (
         <section aria-label={t(TABS.find(([id]) => id === role)[1])} className="space-y-3">
+          {byOrganiser && unlinked > 0 && (
+            <div role="status" className="notice-warn flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1 basis-72">{t.n(unlinked, "{count} agent is not linked to an organiser yet. They can sell events of any organiser.", "{count} agents are not linked to an organiser yet. They can sell events of any organiser.")}</p>
+              <button type="button" className="btn-ghost btn-sm" onClick={() => setOrgFilter(orgFilter === "none" ? "" : "none")}>{orgFilter === "none" ? t("Show all") : t("Show only these")}</button>
+            </div>
+          )}
+          {byOrganiser && organisersOf.length > 0 && (
+            <div className="flex max-w-xs flex-col">
+              <label htmlFor="agent-organiser" className="label">{t("Organiser")}</label>
+              <select id="agent-organiser" className="input" value={orgFilter} onChange={(e) => setOrgFilter(e.target.value)}>
+                <option value="">{t("All organisers")}</option>
+                {unlinked > 0 && <option value="none">{t("Needs an organiser")}</option>}
+                {organisersOf.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </div>
+          )}
           {all.length >= TOOLS_FROM && (
             <div className="relative max-w-md">
               <MagnifyingGlassIcon aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
               <input type="search" className="input !pl-9" aria-label={t("Search")} autoComplete="off" placeholder={role === "agent" ? t("Search name, email, point of sale or code") : t("Search name or email")} value={text} onChange={(e) => setText(e.target.value)} />
             </div>
           )}
-          {all.length === 0 ? (
+          {everyone.length === 0 ? (
             <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
               <div className="font-semibold">{role === "agent" ? t("No agents yet") : t("No gate staff yet")}</div>
               <p className="max-w-sm text-sm text-ink-soft">{role === "agent" ? t("Add the people who confirm merchant code payments.") : t("Add the people who will work the gate.")}</p>
@@ -169,6 +196,7 @@ export default function TeamPage() {
           member={opened}
           events={events}
           desk={desk}
+          organisers={organisers}
           isAdmin={isAdmin}
           onClose={() => setOpenId(null)}
           onSaved={async (message, close) => { await load(); setNotice(message); if (close) setOpenId(null); }}

@@ -39,13 +39,16 @@ function AccountAction({ title, text, children }) {
 }
 
 /** One person: their details, their events, an agent's point of sale and codes, and what can be done with the account. */
-export default function PersonPanel({ member, events, desk, isAdmin, onSaved, onRemoved, onClose }) {
+export default function PersonPanel({ member, events, desk, organisers = [], isAdmin, onSaved, onRemoved, onClose }) {
   const t = useT();
   const agent = member.role === "agent" && isAdmin;
   const active = member.status !== "deactivated";
   // An organiser's own staff can only work that organiser's events.
-  const open = member.organiser && isAdmin ? events.filter((e) => e.owner === member.organiser) : events;
-  const scope = !member.organiser ? undefined : isAdmin ? member.organiserName : "own";
+  const [organiser, setOrganiser] = useState(""); // an agent of nobody, being linked to one organiser
+  const chosen = organisers.find((o) => o._id === organiser);
+  const owner = member.organiser || organiser;
+  const open = owner && isAdmin ? events.filter((e) => e.owner === owner) : events;
+  const scope = !owner ? undefined : isAdmin ? member.organiserName || chosen?.name : "own";
   const had = (member.events || []).filter((id) => open.some((e) => e._id === id));
   const startDesk = {
     pointOfSale: desk.places.some((p) => p._id === member.pointOfSale) ? member.pointOfSale : "",
@@ -71,7 +74,7 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
 
   const eventsChanged = access.allEvents !== Boolean(member.allEvents) || !same(access.events, had);
   const phoneChanged = agent && (phone.value !== hadPhone || (Boolean(hadPhone) && phone.code !== hadCode));
-  const deskChanged = agent && (phoneChanged || post.pointOfSale !== startDesk.pointOfSale || !same(post.merchants, startDesk.merchants));
+  const deskChanged = agent && (phoneChanged || Boolean(organiser) || post.pointOfSale !== startDesk.pointOfSale || !same(post.merchants, startDesk.merchants));
   const detailsChanged = Object.keys(start).some((key) => details[key] !== start[key]);
   const changed = detailsChanged || eventsChanged || deskChanged;
   const name = [member.firstName, member.lastName].filter(Boolean).join(" ") || member.email;
@@ -106,11 +109,16 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
       number = { countryCode: typed.code, phone: typed.local };
     }
     if (emailChanged && (await confirm({ title: t("Change their login to {email}?", { email: newEmail }), text: t("They log in with the new email from now on. Their password stays the same."), action: t("Change email"), back: t("Keep editing") })) === null) return;
+    // Linking an agent to an organiser leaves them with that organiser's events only.
+    if (organiser) {
+      const lost = (member.events || []).filter((id) => events.some((ev) => ev._id === id && ev.owner !== organiser)).length;
+      if ((lost || member.allEvents) && (await confirm({ title: t("Link {name} to {organiser}?", { name, organiser: chosen?.name || "" }), text: member.allEvents ? t("They will sell only this organiser's events from now on.") : t.n(lost, "They lose {count} event that belongs to another organiser.", "They lose {count} events that belong to other organisers."), action: t("Link to {organiser}", { organiser: chosen?.name || "" }), back: t("Keep editing") })) === null) return;
+    }
     const saved = [details.firstName.trim(), details.lastName.trim()].filter(Boolean).join(" ") || name;
     run(async () => {
       // Details first: an email that is already taken stops everything else too.
       if (detailsChanged) await api.put(`/users/staff/${member._id}/profile`, { firstName: details.firstName, lastName: details.lastName, ...(emailChanged && { email: newEmail }) });
-      if (deskChanged) await api.put(`/users/staff/${member._id}/desk`, { ...post, ...(number && { phoneNumber: number }) });
+      if (deskChanged) await api.put(`/users/staff/${member._id}/desk`, { ...post, ...(organiser && { organiser }), ...(number && { phoneNumber: number }) });
       if (eventsChanged) await api.put(`/users/staff/${member._id}/events`, access);
     }, () => onSaved(t("Saved changes for {name}.", { name: saved }), true));
   }
@@ -176,7 +184,26 @@ export default function PersonPanel({ member, events, desk, isAdmin, onSaved, on
           </Section>
           {agent && (
             <Section title={t("Point of sale and codes")} hint={t("They see payments to these codes only.")}>
-              <DeskAccess desk={desk} value={post} onChange={setPost} />
+              {member.organiser ? (
+                <p className="text-sm text-ink-soft">{t("Works for {name}. Choose among this organiser's records and the ones with no organiser yet.", { name: member.organiserName || t("this organiser") })}</p>
+              ) : (
+                isAdmin && (
+                  <div className="space-y-2">
+                    <p role="status" className="notice-warn">{t("Not linked to an organiser, so this agent can sell events of any organiser.")}</p>
+                    {organisers.length > 0 && (
+                      <div>
+                        <label htmlFor="agent-link-organiser" className="label">{t("Organiser")}</label>
+                        <select id="agent-link-organiser" className="input" value={organiser} onChange={(e) => { const id = e.target.value; setOrganiser(id); setAccess((was) => ({ ...was, events: id ? was.events.filter((ev) => events.some((x) => x._id === ev && x.owner === id)) : had })); }}>
+                          <option value="">{t("Not linked yet")}</option>
+                          {organisers.map((o) => <option key={o._id} value={o._id}>{o.name}</option>)}
+                        </select>
+                        <p className="mt-1.5 text-xs text-muted">{t("Their point of sale and merchant codes must be this organiser's or have no organiser yet.")}</p>
+                      </div>
+                    )}
+                  </div>
+                )
+              )}
+              <DeskAccess desk={member.organiser ? { ...desk, places: desk.places.filter((p) => !p.organiser || p.organiser === member.organiser), merchants: desk.merchants.filter((m) => !m.organiser || m.organiser === member.organiser) } : desk} value={post} onChange={setPost} />
             </Section>
           )}
           <Section title={t("Events they work on")} hint={t(ROLES[member.role].without)}>

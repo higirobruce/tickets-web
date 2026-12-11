@@ -82,6 +82,7 @@ export default function PeopleList({ role, people, events, desk, isAdmin, onOpen
             {agent && m.phoneNumber?.phone && <div className="truncate text-xs text-muted tabular-nums">+{m.phoneNumber.countryCode} {m.phoneNumber.phone}</div>}
             {agent && !m.phoneNumber?.phone && <span className="chip-warn mt-1 mr-1 !whitespace-normal">{t("No phone number")}</span>}
             {m.organiserName && <div className="truncate text-xs text-muted">{t("Works for {name}", { name: m.organiserName })}</div>}
+            {agent && isAdmin && !m.organiser && <span className="chip-warn mt-1 mr-1 !whitespace-normal" title={t("Can sell events of any organiser. Give their point of sale or merchant codes to an organiser.")}>{t("Needs an organiser")}</span>}
             {m.status === "deactivated" && <span className="chip-bad mt-1">{t("Deactivated")}</span>}
           </>
         ),
