@@ -23,6 +23,7 @@ const STATUSES = [
   ["free", msg("Complimentary")],
   ["pending", msg("Not used")],
   ["consumed", msg("Checked in")],
+  ["reversed", msg("Reversed")],
 ];
 
 /**
@@ -35,6 +36,7 @@ const STATUSES = [
 function StatusChip({ ticket, event }) {
   const t = useT();
   const { admits, entered } = entryOf(ticket, event);
+  if (ticket.status === "reversed") return <span className="chip-bad">{t("Reversed")}</span>;
   if (admits > 1 && ticket.status !== "consumed" && entered > 0) return <span className="chip-muted">{t("{entered} of {admits} in", { entered, admits })}</span>;
   return (
     <span className={ticket.status === "consumed" ? "chip-ok" : "chip-muted"}>
@@ -122,7 +124,7 @@ export default function TicketList({ event, refreshedAt }) {
               </thead>
               <tbody>
                 {data.tickets.map((ticket) => (
-                  <tr key={ticket._id} className={chosen.has(ticket._id) ? "bg-brand-soft/50" : undefined}>
+                  <tr key={ticket._id} className={ticket.status === "reversed" ? "bg-bad-soft" : chosen.has(ticket._id) ? "bg-brand-soft/50" : undefined}>
                     {ticking && (
                       <td>
                         {canPrint(ticket) && <Tick label={t("Select ticket {reference}", { reference: ticketRef(ticket) })} checked={chosen.has(ticket._id)} onChange={(on) => choose([ticket._id], on)} />}
@@ -136,7 +138,7 @@ export default function TicketList({ event, refreshedAt }) {
                       {ticket.complimentary && ticket.note && <div className="font-medium">{ticket.note}</div>}
                       {buyerPhone(ticket) ? `+${buyerPhone(ticket)}` : ticket.buyer?.name || (ticket.complimentary && ticket.note ? null : "—")}
                     </td>
-                    {money && <td className="num">{ticket.complimentary ? t("Free") : paidAmount(ticket) ? `${t.num(paidAmount(ticket))} ${ticket.payment?.currency ?? ""}`.trim() : "—"}</td>}
+                    {money && <td className={`num ${ticket.status === "reversed" ? "line-through" : ""}`}>{ticket.complimentary ? t("Free") : paidAmount(ticket) ? `${t.num(paidAmount(ticket))} ${ticket.payment?.currency ?? ""}`.trim() : "—"}</td>}
                     <td>
                       <StatusChip ticket={ticket} event={event} />
                     </td>

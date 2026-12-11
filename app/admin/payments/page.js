@@ -24,11 +24,12 @@ const STATUS = {
   FAILED: { label: msg("Failed"), chip: "chip-bad" },
   EXPIRED: { label: msg("Expired"), chip: "chip-muted" },
   ISSUING: { label: msg("Issuing"), chip: "chip-warn" },
+  REVERSED: { label: msg("Reversed"), chip: "chip-bad" },
 };
 // The ids of the providers that are ordinary words, so they read in the chosen language.
 msg("merchant");
 msg("mock");
-const FILTERS = ["SUCCESSFUL", "PENDING", "FAILED", "EXPIRED"];
+const FILTERS = ["SUCCESSFUL", "PENDING", "FAILED", "EXPIRED", "REVERSED"];
 const DATES = [["30", msg("Last 30 days")], ["1", msg("Today")], ["7", msg("Last 7 days")], ["all", msg("All time")], ["custom", msg("Custom range…")]];
 
 /** The instants a date choice covers, by the calendar where the events are. */
@@ -211,7 +212,7 @@ export default function Payments() {
                   const check = checks[p.refId];
                   const shown = STATUS[p.status] ? { label: t(STATUS[p.status].label), chip: STATUS[p.status].chip } : { label: p.status, chip: "chip-muted" };
                   return (
-                    <tr key={p.refId}>
+                    <tr key={p.refId} className={p.status === "REVERSED" ? "bg-bad-soft" : undefined}>
                       <td className="font-medium" title={p.refId}>
                         {String(p.refId).slice(0, 8)}
                         {p.transactionId && <div className="text-xs font-normal text-muted nowrap">{t("ID {id}", { id: p.transactionId })}</div>}
@@ -224,13 +225,14 @@ export default function Payments() {
                       <td>
                         <span className={shown.chip}>{shown.label}</span>
                         {p.issueError && <div className="mt-1 max-w-52 text-xs text-bad">{t(p.issueError)}</div>}
+                        {p.reversal && <div className="mt-1 max-w-52 text-xs text-bad">{t("By {name}, {date}: {reason}", { name: p.reversal.by ? t(p.reversal.by) : "—", date: t.date(p.reversal.at, "D MMM, HH:mm"), reason: p.reversal.reason })}</div>}
                       </td>
-                      <td className="num font-semibold">{p.amount != null ? `${t.num(p.amount)} ${p.currency || ""}`.trim() : "—"}</td>
+                      <td className={`num font-semibold ${p.status === "REVERSED" ? "line-through" : ""}`}>{p.amount != null ? `${t.num(p.amount)} ${p.currency || ""}`.trim() : "—"}</td>
                       <td className="nowrap text-ink-soft"><Phone number={p.phone} /></td>
                       <td className="num">{p.quantity ?? "—"}</td>
                       <td className="nowrap text-ink-soft">{t.date(p.createdAt, "D MMM, HH:mm")}</td>
                       <td className="nowrap">
-                        {can(user, "payments.manage") && (p.status !== "SUCCESSFUL" || p.issueError) && (
+                        {can(user, "payments.manage") && p.status !== "REVERSED" && (p.status !== "SUCCESSFUL" || p.issueError) && (
                           <button type="button" className="btn-ghost btn-sm" disabled={check?.busy} onClick={() => verify(p.refId)}>
                             {check?.busy ? t("Checking...") : t("Verify now")}
                           </button>

@@ -59,6 +59,7 @@ export function saleState(event) {
 const TICKET_STATUS = {
   pending: { label: msg("Valid"), chip: "chip-ok" },
   consumed: { label: msg("Used"), chip: "chip-muted" },
+  reversed: { label: msg("Reversed"), chip: "chip-bad" },
 };
 
 /** How a ticket's stored status reads to the person holding it or checking it. */
