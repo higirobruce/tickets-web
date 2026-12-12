@@ -24,7 +24,7 @@ function Figure({ label, value }) {
  * Roles are handled elsewhere. `manages` allows changes at all; `contact` the email and phone too, and giving
  * a new password, which they can be reset through, so they stay with full admins.
  */
-export default function OrganiserPanel({ account, onClose, onSaved, onStatus, manages = true, contact = true, money = true }) {
+export default function OrganiserPanel({ account, onClose, onSaved, onStatus, onAccess, manages = true, contact = true, money = true }) {
   const t = useT();
   const start = {
     organisation: account.organisation || "",
@@ -88,6 +88,16 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus, ma
     }
   }
 
+  async function setAccess(viewOnly) {
+    if (Boolean(account.viewOnly) === viewOnly) return;
+    setError(null);
+    try {
+      await onAccess(account, viewOnly);
+    } catch (err) {
+      setError(`${err.message || err}`);
+    }
+  }
+
   async function leave() {
     if (changed && (await ask({ title: t("Discard your changes?"), text: t("The changes to {name} have not been saved.", { name }), action: t("Discard"), back: t("Keep editing"), danger: true })) === null) return;
     onClose();
@@ -110,6 +120,7 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus, ma
       >
         <div className="flex flex-wrap items-center gap-2">
           <span className={STATUS[status].chip}>{t(STATUS[status].label)}</span>
+          {account.viewOnly && <span className="chip-muted">{t("View only")}</span>}
           <span className="text-xs text-muted">{t("Joined {date}", { date: t.date(account.createdAt, "D MMM YYYY") })}</span>
         </div>
         <dl className="grid grid-cols-3 gap-2 text-sm">
@@ -155,6 +166,16 @@ export default function OrganiserPanel({ account, onClose, onSaved, onStatus, ma
 
         {manages && <section aria-label={t("Account")} className="space-y-3">
           <h3 className="font-semibold text-[15px]">{t("Account")}</h3>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 basis-52">
+              <p className="text-sm font-medium">{t("Access")}</p>
+              <p className="text-xs text-muted">{account.viewOnly ? t("They can see everything of theirs but cannot change anything.") : t("They can create and change their events, tickets and team.")}</p>
+            </div>
+            <div role="group" aria-label={t("Access")} className="flex gap-1">
+              <button type="button" aria-pressed={!account.viewOnly} className={`btn-sm ${account.viewOnly ? "btn-ghost" : "btn-primary"}`} onClick={() => setAccess(false)}>{t("Full access")}</button>
+              <button type="button" aria-pressed={Boolean(account.viewOnly)} className={`btn-sm ${account.viewOnly ? "btn-primary" : "btn-ghost"}`} onClick={() => setAccess(true)}>{t("View only")}</button>
+            </div>
+          </div>
           {contact && <SetPassword path={`/users/${account._id}/password`} name={name} />}
           {status !== "active" && (
             <div className="flex flex-wrap items-center justify-between gap-3">

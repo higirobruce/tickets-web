@@ -64,17 +64,18 @@ export function clearSession(reason) {
   announce();
 }
 
-/** Reads a platform user's, or an organiser's member's, rights again, so that menus and buttons follow what they hold now. */
+/** Reads a platform user's, or an organiser's member's, rights, and whether an organiser is view only, again, so that menus and buttons follow what they hold now. */
 export async function refreshRights() {
   const session = getSession();
-  if (session?.user?.role !== "platform" && session?.user?.role !== "member") return;
+  const kind = session?.user?.role;
+  if (kind !== "platform" && kind !== "member" && kind !== "organiser") return;
   try {
     const res = await authFetch(`${process.env.NEXT_PUBLIC_TICKETS_BCKEND_URL}/users/me`);
     if (!res.ok) return;
-    const { role, rights = [] } = await res.json();
+    const { role, rights = [], viewOnly } = await res.json();
     const now = getSession();
     if (now?.token !== session.token) return; // logged out or in again meanwhile
-    if (now.user.role !== role || (now.user.rights || []).join() !== rights.join()) setSession({ ...now, user: { ...now.user, role, rights } });
+    if (now.user.role !== role || (now.user.rights || []).join() !== rights.join() || Boolean(now.user.viewOnly) !== Boolean(viewOnly)) setSession({ ...now, user: { ...now.user, role, rights, viewOnly: Boolean(viewOnly) } });
   } catch {} // the server still decides each request
 }
 
