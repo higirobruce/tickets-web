@@ -36,7 +36,7 @@ const STATUSES = [
 function StatusChip({ ticket, event }) {
   const t = useT();
   const { admits, entered } = entryOf(ticket, event);
-  if (ticket.status === "reversed") return <span className="chip-bad">{t("Reversed")}</span>;
+  if (ticket.status === "reversed") return <span className="chip-bad">{ticket.complimentary ? t("Cancelled") : t("Reversed")}</span>;
   if (admits > 1 && ticket.status !== "consumed" && entered > 0) return <span className="chip-muted">{t("{entered} of {admits} in", { entered, admits })}</span>;
   return (
     <span className={ticket.status === "consumed" ? "chip-ok" : "chip-muted"}>
