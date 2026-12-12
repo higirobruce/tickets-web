@@ -68,6 +68,35 @@ function Preview({ pdf, onDownload, onClose }) {
   );
 }
 
+/** Asks why before complimentary tickets are cancelled, and says what will happen. It cannot be undone. */
+function CancelDialog({ count, busy, error, onCancel, onClose }) {
+  const t = useT();
+  const [reason, setReason] = useState("");
+  const ready = reason.trim().length >= 5;
+  return (
+    <Modal
+      title={t.n(count, "Cancel {count} ticket?", "Cancel {count} tickets?")}
+      subtitle={t("This cannot be undone. To fix a mistake, issue a correct ticket afterwards.")}
+      onClose={busy ? () => {} : onClose}
+      footer={
+        <>
+          <button type="button" className="btn-ghost mr-auto" disabled={busy} onClick={onClose}>{t("Keep them")}</button>
+          <button type="button" className="btn-danger" disabled={busy || !ready} onClick={() => onCancel(reason.trim())}>{busy ? t("Cancelling...") : t.n(count, "Cancel {count} ticket", "Cancel {count} tickets")}</button>
+        </>
+      }
+    >
+      <ul className="list-disc space-y-1 pl-5 text-sm text-ink-soft">
+        <li>{t("They stop working: the gate will turn them away.")}</li>
+        <li>{t("The places go back on sale, and they no longer count.")}</li>
+        <li>{t("Whoever received them by SMS or email is told they were cancelled.")}</li>
+      </ul>
+      <label htmlFor="cancel-reason" className="label">{t("Why are they cancelled?")}</label>
+      <textarea id="cancel-reason" className="input min-h-20" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("Issued to the wrong person")} autoFocus />
+      {error && <div role="alert" className="notice-bad">{error}</div>}
+    </Modal>
+  );
+}
+
 const MOST = 400; // tickets in one PDF, as the server allows
 
 /**
@@ -75,6 +104,8 @@ const MOST = 400; // tickets in one PDF, as the server allows
  * how many and on how many sheets, tick every one the search leaves, untick, and print.
  */
 export default function TicketPrintBar({ event, chosen, matching, query, onChosen, onRefused }) {
+  const [cancelling, setCancelling] = useState(false); // the cancel dialog is open
+  const [cancelError, setCancelError] = useState("");
   const t = useT();
   const [busy, setBusy] = useState(null);
   const [message, setMessage] = useState(null); // { of: the ticks it is about, error or printed }
@@ -125,6 +156,27 @@ export default function TicketPrintBar({ event, chosen, matching, query, onChose
     }
   }
 
+  async function cancel(reason) {
+    setBusy("cancel");
+    setCancelError("");
+    const ids = [...chosen];
+    try {
+      const res = await api.post(`/events/${event}/tickets/cancel`, { ids, reason });
+      setCancelling(false);
+      const none = new Set();
+      onChosen(none);
+      setMessage({ of: none, printed: t.n(res.cancelled, "{count} ticket cancelled.", "{count} tickets cancelled.") });
+      onRefused();
+    } catch (err) {
+      setCancelError(`${err.message || err}`);
+      // Some may have been used since they were ticked: untick those so the list is right again.
+      const still = await api.get(`/events/${event}/tickets/printable`).then((r) => new Set(r.ids)).catch(() => null);
+      if (still && ids.some((id) => !still.has(id))) { onChosen(new Set(ids.filter((id) => still.has(id)))); onRefused(); }
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function save() {
     download(t("complimentary-tickets.pdf"), pdf.blob);
     setMessage({ of: chosen, printed: t("Saved a PDF of {tickets} on {sheets}. Open it and print at 100% (actual size), then cut along the dotted lines.", { tickets: tickets(t, pdf.tickets), sheets: sheetsOf(t, pdf.sheets) }) });
@@ -134,6 +186,7 @@ export default function TicketPrintBar({ event, chosen, matching, query, onChose
   if (!n && !shown) return null;
   return (
     <>
+    {cancelling && <CancelDialog count={n} busy={busy === "cancel"} error={cancelError} onCancel={cancel} onClose={() => setCancelling(false)} />}
     {pdf && <Preview pdf={pdf} onDownload={save} onClose={() => setPdf(null)} />}
     <div role="region" aria-label={t("Print tickets")} className="sticky bottom-3 z-10 space-y-2 rounded-[var(--radius-control)] bg-surface p-3 shadow-lg ring-1 ring-brand/40">
       {shown?.error && <div role="alert" className="notice-bad">{shown.error}</div>}
@@ -145,7 +198,10 @@ export default function TicketPrintBar({ event, chosen, matching, query, onChose
           {matching > n && <button type="button" className="link" disabled={Boolean(busy)} onClick={all}>{t("Select all {count}", { count: matching })}</button>}
           <button type="button" className="link" onClick={() => onChosen(new Set())}>{t("Clear")}</button>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn-ghost btn-sm" disabled={Boolean(busy)} onClick={() => { setCancelError(""); setCancelling(true); }}>{t("Cancel tickets")}</button>
         <button type="button" className="btn-primary btn-sm" disabled={Boolean(busy) || n > MOST} onClick={preview}>{busy === "print" ? t("Making the preview...") : t.n(n, "Preview and print {count} ticket", "Preview and print {count} tickets")}</button>
+        </div>
       </div>}
     </div>
     </>

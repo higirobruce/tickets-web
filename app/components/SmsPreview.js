@@ -202,7 +202,7 @@ export default function SmsPreview({ event, ticket, onClose, onResent }) {
     <>
       <Modal title={t("Ticket delivery")} subtitle={data ? `${t("Ticket {reference}", { reference: data.ticket })}${data.package ? ` · ${data.package}` : ""}` : t("Loading...")} onClose={onClose}>
         {error && <div role="alert" className="notice-bad">{error}</div>}
-        {ticket.status === "reversed" && <div className="notice-bad">{t("This ticket is cancelled: its payment was reversed. It cannot be sent again.")}</div>}
+        {ticket.status === "reversed" && <div className="notice-bad">{ticket.complimentary ? t("This ticket is cancelled. It cannot be sent again.") : t("This ticket is cancelled: its payment was reversed. It cannot be sent again.")}</div>}
 
         {data && (
           <>

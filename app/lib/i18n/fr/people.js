@@ -405,10 +405,11 @@ export default {
   "Your password": "Votre mot de passe",
   "Last check. Reverse {amount} paid from +{phone}?": "Dernière vérification. Annuler {amount} payés depuis le +{phone} ?",
   "{count} tickets are cancelled at once: {tickets}. This cannot be undone.": ["Le billet {tickets} est annulé immédiatement. Cette action est définitive.", "{count} billets sont annulés immédiatement : {tickets}. Cette action est définitive."],
+  "This ticket is cancelled. It cannot be sent again.": "Ce billet est annulé. Il ne peut pas être renvoyé.",
   "This ticket is cancelled: its payment was reversed. It cannot be sent again.": "Ce billet est annulé : son paiement a été annulé. Il ne peut pas être renvoyé.",
   "Cancelled ticket": "Billet annulé",
   "The payment for this ticket was reversed, so it will not be accepted at the gate.": "Le paiement de ce billet a été annulé : il ne sera pas accepté à l'entrée.",
   "Do not pay for a ticket that does not check as valid.": "Ne payez pas un billet qui n'apparaît pas comme valable.",
   "This ticket is cancelled": "Ce billet est annulé",
-  "Its payment was reversed. It will not be accepted at the gate.": "Son paiement a été annulé. Il ne sera pas accepté à l'entrée.",
+  "It will not be accepted at the gate.": "Il ne sera pas accepté à l'entrée.",
 };
