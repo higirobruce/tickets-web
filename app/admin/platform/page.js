@@ -143,6 +143,12 @@ export default function Platform() {
     setNotice(status === "active" ? t("{name} is active.", { name: nameOf(account) }) : t("{name} is deactivated.", { name: nameOf(account) }));
   }
 
+  async function setAccess(account, viewOnly) {
+    await api.put(`/admin/users/${account._id}/view-only`, { viewOnly });
+    await load();
+    setNotice(viewOnly ? t("{name} is now view only.", { name: nameOf(account) }) : t("{name} has full access.", { name: nameOf(account) }));
+  }
+
   async function approve(account) {
     setNotice(null);
     if ((await ask({ title: t("Activate {name}?", { name: nameOf(account) }), text: t("They will be able to log in."), action: t("Activate account") })) === null) return;
@@ -202,6 +208,7 @@ export default function Platform() {
           money={money}
           onClose={() => setOpenId(null)}
           onStatus={setStatus}
+          onAccess={setAccess}
           onSaved={async (message) => { await load(); setOpenId(null); setNotice(message); }}
         />
       )}

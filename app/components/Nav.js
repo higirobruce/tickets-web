@@ -148,6 +148,11 @@ export default function Nav() {
           </button>
         </div>
       </div>
+      {user?.viewOnly && (
+        <div role="status" className="border-t border-mist bg-warn-soft text-sm text-warn">
+          <div className="page py-1.5">{t("View only: you can look at everything, but you cannot change anything.")}</div>
+        </div>
+      )}
       {open && (
         <nav aria-label={t("Main")} className={`${layout.toggle} border-t border-mist`}>
           <div className="page py-4 flex flex-col items-start gap-3">
