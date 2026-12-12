@@ -235,6 +235,18 @@ export default {
   "Select all {count}": "Tout sélectionner ({count})",
   "Making the preview...": "Préparation de l'aperçu...",
   "Preview and print {count} tickets": ["Aperçu et impression de {count} billet", "Aperçu et impression de {count} billets"],
+  "Cancel tickets": "Annuler des billets",
+  "Cancel {count} tickets?": ["Annuler {count} billet ?", "Annuler {count} billets ?"],
+  "Cancel {count} tickets": ["Annuler {count} billet", "Annuler {count} billets"],
+  "This cannot be undone. To fix a mistake, issue a correct ticket afterwards.": "Cette action est définitive. Pour corriger une erreur, émettez ensuite un billet correct.",
+  "Keep them": "Les garder",
+  "Cancelling...": "Annulation...",
+  "They stop working: the gate will turn them away.": "Ils ne fonctionnent plus : l'entrée les refusera.",
+  "The places go back on sale, and they no longer count.": "Les places sont remises en vente et ne comptent plus.",
+  "Whoever received them by SMS or email is told they were cancelled.": "Les personnes qui les ont reçus par SMS ou e-mail sont prévenues de l'annulation.",
+  "Why are they cancelled?": "Pourquoi sont-ils annulés ?",
+  "Issued to the wrong person": "Émis à la mauvaise personne",
+  "{count} tickets cancelled.": ["{count} billet annulé.", "{count} billets annulés."],
 
   // SMS and email delivery
   "Sent to the buyer when the ticket was issued.": "Envoyé à l'acheteur lors de l'émission du billet.",

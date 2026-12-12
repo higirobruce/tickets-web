@@ -161,7 +161,7 @@ export default function TicketView({ id }) {
             {ticket.status === "reversed" && (
               <div role="alert" className="notice-bad">
                 <div className="font-semibold">{t("This ticket is cancelled")}</div>
-                <div>{t("Its payment was reversed. It will not be accepted at the gate.")}</div>
+                <div>{t("It will not be accepted at the gate.")}</div>
               </div>
             )}
             <Stub ticket={ticket} event={event} />
